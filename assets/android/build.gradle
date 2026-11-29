@@ -109,7 +109,7 @@ android {
         ndk.abiFilters = qtTargetAbiList.split(",")
 
         namespace 'com.theengs.app'
-        versionName "1.6.0"
+        versionName "1.7.0"
         versionCode appVersionCode
     }
 

@@ -21,10 +21,10 @@
 	<string>com.theengs.app</string>
 
 	<key>CFBundleVersion</key>
-	<string>01060001</string>
+	<string>01070001</string>
 
 	<key>CFBundleShortVersionString</key>
-	<string>1.6.0</string>
+	<string>1.7.0</string>
 
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
