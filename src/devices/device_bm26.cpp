@@ -377,9 +377,13 @@ void DeviceTheengsBM26::handleVoltagePercent(const float volt, const int batt, c
     addRealtimeRecord_voltagepercent(cdt, volt, batt);
 
     // advertisements arrive every second or so, only save when needed
-    if (!fromAdvert || needsUpdateDb())
+    if (!fromAdvert || !m_voltDb_lastUpdate.isValid() ||
+        m_voltDb_lastUpdate.secsTo(cdt) >= s_voltDb_interval_s)
     {
-        addDatabaseRecord_voltagepercent(cdt.toSecsSinceEpoch(), volt, batt);
+        if (addDatabaseRecord_voltagepercent(cdt.toSecsSinceEpoch(), volt, batt))
+        {
+            m_voltDb_lastUpdate = cdt;
+        }
     }
 
     refreshDataFinished(true);
@@ -444,8 +448,21 @@ void DeviceTheengsBM26::parseAdvertisementData(const uint16_t adv_mode, const ui
     if (advertiserMac.size() != 6) m_advMac = embeddedMac;
     m_advData_lastUpdate = QDateTime::currentDateTime();
 
-    // The advertisements now carry the data, stop retrying a pending connection
-    if (m_stayConnected && m_ble_status < DeviceUtils::DEVICE_CONNECTED) deviceDisconnect();
+    // The advertisements now carry the data, stop a pending connection and its retries
+    if (m_stayConnected && m_ble_status < DeviceUtils::DEVICE_CONNECTED)
+    {
+        deviceDisconnect(); // clears the retries, but only disconnects an established connection
+
+        if (m_bleController && m_bleController->state() != QLowEnergyController::UnconnectedState)
+        {
+            m_bleController->disconnectFromDevice(); // aborts the connection attempt
+        }
+        if (m_ble_status == DeviceUtils::DEVICE_CONNECTING)
+        {
+            m_ble_status = DeviceUtils::DEVICE_OFFLINE;
+            Q_EMIT statusUpdated();
+        }
+    }
 
     float volt = centivolt / 100.f;
     handleVoltagePercent(volt, batt, true);
