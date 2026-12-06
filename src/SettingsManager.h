@@ -23,6 +23,7 @@
 #include <QObject>
 #include <QString>
 #include <QSize>
+#include <QVariantMap>
 
 /* ************************************************************************** */
 
@@ -58,7 +59,7 @@ class SettingsManager: public QObject
     Q_PROPERTY(QString orderBy READ getOrderBy WRITE setOrderBy NOTIFY orderByChanged)
     Q_PROPERTY(QString tempUnit READ getTempUnit NOTIFY appUnitsChanged) // READ ONLY
     Q_PROPERTY(QString graphHistory READ getGraphHistogram WRITE setGraphHistogram NOTIFY graphHistogramChanged)
-    Q_PROPERTY(QString graphThermometer READ getGraphThermometer WRITE setGraphThermometer NOTIFY graphThermometerChanged)
+    Q_PROPERTY(QVariantMap graphModes READ getGraphModes NOTIFY graphModesChanged)
     Q_PROPERTY(bool graphShowDots READ getGraphShowDots WRITE setGraphShowDots NOTIFY graphShowDotsChanged)
     Q_PROPERTY(bool compactView READ getCompactView WRITE setCompactView NOTIFY compactViewChanged)
     Q_PROPERTY(bool bigIndicator READ getBigIndicator WRITE setBigIndicator NOTIFY bigIndicatorChanged)
@@ -111,13 +112,12 @@ class SettingsManager: public QObject
     unsigned m_updateIntervalEnvironmental = s_intervalEnvironmentalUpdate;
 
     QString m_graphHistogram = "weekly";
-    QString m_graphThermometer = "minmax";
+    QVariantMap m_graphModes; // "lines" or "minmax", by device family (see setGraphMode())
     bool m_graphShowDots = true;
     bool m_compactView = true;
     bool m_bigIndicator = false;
     bool m_dynaScale = true;
     QString m_orderBy = "model";
-    unsigned m_dataRetentionDays = 90;
 
     bool m_mysql = false;
     QString m_mysqlHost;
@@ -166,7 +166,7 @@ Q_SIGNALS:
     void updateIntervalThermoChanged();
     void updateIntervalEnvChanged();
     void graphHistogramChanged();
-    void graphThermometerChanged();
+    void graphModesChanged();
     void graphShowDotsChanged();
     void compactViewChanged();
     void bigIndicatorChanged();
@@ -244,8 +244,8 @@ public:
     QString getGraphHistogram() const { return m_graphHistogram; }
     void setGraphHistogram(const QString &value);
 
-    QString getGraphThermometer() const { return m_graphThermometer; }
-    void setGraphThermometer(const QString &value);
+    QVariantMap getGraphModes() const;
+    Q_INVOKABLE void setGraphMode(const QString &family, const QString &mode);
 
     bool getGraphShowDots() const { return m_graphShowDots; }
     void setGraphShowDots(const bool value);
@@ -262,7 +262,6 @@ public:
     QString getOrderBy() const { return m_orderBy; }
     void setOrderBy(const QString &value);
 
-    unsigned getDataRetentionDays() const { return m_dataRetentionDays; }
 
     bool getMySQL() const { return m_mysql; }
     void setMySQL(const bool value);

@@ -161,13 +161,15 @@ Popup {
 
             index: 7
             text: qsTr("Switch graph")
-            source: (settingsManager.graphThermometer === "minmax") ? "qrc:/IconLibrary/material-icons/duotone/insert_chart.svg" : "qrc:/IconLibrary/material-symbols/timeline.svg"
+            source: (graphMode === "minmax") ? "qrc:/IconLibrary/material-icons/duotone/insert_chart.svg" : "qrc:/IconLibrary/material-symbols/timeline.svg"
             layoutDirection: actionMenu.layoutDirection
-            visible: (appContent.state === "DeviceThermometer")
+            visible: (graphFamily !== "")
+
+            property string graphFamily: UtilsDeviceSensors.getGraphFamily(appContent.state, selectedDevice)
+            property string graphMode: settingsManager.graphModes[graphFamily] ?? "lines"
 
             onClicked: {
-                if (settingsManager.graphThermometer === "minmax") settingsManager.graphThermometer = "lines"
-                else settingsManager.graphThermometer = "minmax"
+                settingsManager.setGraphMode(graphFamily, (graphMode === "minmax") ? "lines" : "minmax")
                 menuSelected(index)
                 close()
             }

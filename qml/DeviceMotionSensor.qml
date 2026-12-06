@@ -76,9 +76,6 @@ Loader {
                 updateData()
                 updateStatusText()
             }
-            function onGraphThermometerChanged() {
-                loadGraph()
-            }
         }
 
         Connections {

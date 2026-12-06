@@ -19,7 +19,7 @@ Item {
             tempChart.visible = false
         }
         if (currentDevice.hasHumiditySensor || currentDevice.hasSoilMoistureSensor) {
-            if (currentDevice.soilMoisture > 0 || currentDevice.countDataNamed("soilMoisture") > 0) {
+            if (currentDevice.soilMoisture > 0 || currentDevice.countDataNamed("moisture") > 0) {
                 hygroChart.visible = true
                 graphCount += 1
             } else {
@@ -35,7 +35,7 @@ Item {
             lumiChart.visible = false
         }
         if (currentDevice.hasSoilConductivitySensor) {
-            if (currentDevice.soilConductivity > 0 || currentDevice.countDataNamed("soilConductivity") > 0) {
+            if (currentDevice.soilConductivity > 0 || currentDevice.countDataNamed("conductivity") > 0) {
                 conduChart.visible = true
                 graphCount += 1
             } else {
@@ -147,10 +147,10 @@ Item {
 
         // graph size multiplier
         if (graphCount === 3 && graphGrid.columns === 2) {
-            if (currentDevice.hasSoilMoistureSensor && currentDevice.hasDataNamed("soilMoisture")) {
+            if (currentDevice.hasSoilMoistureSensor && currentDevice.hasDataNamed("moisture")) {
                 hygroChart.duo = 2
                 lumiChart.duo = 1
-            } else if (currentDevice.hasLuminositySensor && currentDevice.hasDataNamed("luminosityLux")) {
+            } else if (currentDevice.hasLuminositySensor && currentDevice.hasDataNamed("illuminance")) {
                 hygroChart.duo = 1
                 lumiChart.duo = 2
             }

@@ -50,13 +50,6 @@ public:
     DeviceThermometer(const QString &deviceAddr, const QString &deviceName, QObject *parent = nullptr);
     DeviceThermometer(const QBluetoothDeviceInfo &d, QObject *parent = nullptr);
     virtual ~DeviceThermometer();
-
-    // Chart thermometer "min/max"
-    Q_INVOKABLE void updateChartData_thermometerMinMax(int maxDays);
-
-    // Chart thermometer "AIO"
-    Q_INVOKABLE void getChartData_thermometerAIO(int maxDays, QDateTimeAxis *axis,
-                                                 QLineSeries *temp, QLineSeries *hygro);
 };
 
 /* ************************************************************************** */

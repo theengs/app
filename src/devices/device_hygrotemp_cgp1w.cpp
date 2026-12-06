@@ -155,11 +155,8 @@ void DeviceHygrotempCGP1W::parseAdvertisementData(const uint16_t adv_mode,
         {
             m_lastUpdate = QDateTime::currentDateTime();
 
-            if (needsUpdateDb_mini())
-            {
-                addDatabaseRecord_weatherstation(m_lastUpdate.toSecsSinceEpoch(),
-                                                 m_temperature, m_humidity, m_pressure);
-            }
+            addDatabaseRecord_weatherstation(m_lastUpdate.toSecsSinceEpoch(),
+                                             m_temperature, m_humidity, m_pressure);
 
             refreshDataFinished(true);
         }

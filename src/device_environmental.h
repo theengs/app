@@ -39,8 +39,6 @@ public:
     DeviceEnvironmental(const QBluetoothDeviceInfo &d, QObject *parent = nullptr);
     virtual ~DeviceEnvironmental();
 
-    // Chart environmental histogram
-    Q_INVOKABLE void updateChartData_environmentalVoc(int maxDays);
 };
 
 /* ************************************************************************** */

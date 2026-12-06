@@ -211,6 +211,8 @@ Rectangle {
                 visible: (deviceManager.bluetooth &&
                           (appContent.state === "DevicePlantSensor" || appContent.state === "DeviceThermometer" ||
                            (appContent.state === "DeviceEnvironmental" && selectedDevice.hasBluetoothConnection))) ||
+                         (appContent.state === "DeviceBatteryMonitor") ||
+                         (UtilsDeviceSensors.getGraphFamily(appContent.state, selectedDevice) !== "") ||
                          ((Qt.platform.os === "osx" || Qt.platform.os === "ios") &&
                           (appContent.state === "DevicePlantSensor" || appContent.state === "DeviceThermometer" || appContent.state === "DeviceEnvironmental" ||
                            appContent.state === "DeviceProbe" || appContent.state === "DeviceScale" || appContent.state === "DeviceMotionSensor" || appContent.state === "DeviceGeneric"))

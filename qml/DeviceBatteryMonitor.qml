@@ -12,7 +12,6 @@ Loader {
 
     property var currentDevice: null
     property var currentPreset: null
-    property int currentInterval: 0
 
     ////////
 
@@ -56,7 +55,7 @@ Loader {
 
         focus: parent.focus
 
-        property alias batteryChart: graphLoader.item
+        property alias batteryChart: batteryChart
 
         property string cccc: headerUnicolor ? Qt.lighter(Theme.colorHeaderContent, 1.33) : "white"
 
@@ -83,6 +82,10 @@ Loader {
             function onAppLanguageChanged() {
                 updateData()
                 updateStatusText()
+            }
+            function onGraphModesChanged() {
+                // daily min/max needs more than a day
+                if (settingsManager.graphModes["batterymonitor"] === "minmax" && batteryChart.days < 7) batteryChart.currentInterval = 2
             }
         }
 
@@ -122,10 +125,10 @@ Loader {
             console.log("DeviceBatteryMonitor // loadDevice() >> " + currentDevice)
 
             currentPreset = batteryPresetsManager.getPreset(currentDevice.preset)
-            currentInterval = 3
 
-            graphLoader.source = "" // force graph reload
-            loadGraph()
+            // live values are only shown for monitors reporting a voltage
+            batteryChart.currentInterval = (currentDevice.batteryVoltage > 0) ? 0 : 3
+            batteryChart.load()
 
             updateHeader()
             updateData()
@@ -152,9 +155,6 @@ Loader {
             //console.log("DeviceBatteryMonitor // updatePreset() >> " + currentDevice)
 
             currentPreset = batteryPresetsManager.getPreset(currentDevice.preset)
-            if (graphLoader.status === Loader.Ready) {
-                batteryChart.updatePreset()
-            }
         }
 
         function updateStatusText() {
@@ -174,24 +174,6 @@ Loader {
             }
         }
 
-        function loadGraph() {
-            if (!currentDevice.isBatteryMonitor) return
-
-            if (graphLoader.status !== Loader.Ready) {
-                if (currentInterval === 0 || currentDevice.batteryVoltage > 0) {
-                    currentInterval = 0
-                    graphLoader.source = "charts/ChartBatteryRealTime.qml"
-                } else {
-                    // respect currentInterval
-                    graphLoader.source = "charts/ChartBatteryHistory.qml"
-                }
-            }
-
-            if (graphLoader.status === Loader.Ready && graphLoader.asynchronous === false) {
-                batteryChart.loadGraph()
-                batteryChart.updateGraph()
-            }
-        }
         function updateGraph() {
             // handled internaly
         }
@@ -212,11 +194,10 @@ Loader {
             if (isMobile) mobileUI.setScreenAlwaysOn(false)
         }
         function isHistoryMode() {
-            //if (graphLoader.status === Loader.Ready) return batteryChart.isIndicator()
-            return false
+            return batteryChart.isIndicator()
         }
         function resetHistoryMode() {
-            //if (graphLoader.status === Loader.Ready) batteryChart.resetIndicator()
+            batteryChart.resetIndicator()
         }
 
         ////////////////////////////////////////////////////////////////////////
@@ -272,7 +253,8 @@ Loader {
                         anchors.fill: parent
                         anchors.margins: 16
 
-                        visible: currentDevice.hasData
+                        // the gauge only means something against a preset
+                        visible: currentDevice.hasData && (currentPreset !== null)
 
                         ProgressArc {
                             id: batteryIndicator
@@ -350,6 +332,22 @@ Loader {
 
                     ////
 
+                    Text { // voltage only (no preset selected)
+                        anchors.centerIn: indicatorP
+
+                        visible: currentDevice.hasData && (currentPreset === null) && (currentDevice.batteryVoltage > 0)
+                        text: currentDevice.batteryVoltage.toFixed(2) + "V"
+                        textFormat: Text.PlainText
+                        color: cccc
+                        font.pixelSize: isMobile ? 56 : 72
+                        font.bold: false
+
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+
+                    ////
+
                     Item { // battery indicator (voltage)
                         id: indicatorV
                         anchors.top: indicatorP.bottom
@@ -357,7 +355,7 @@ Loader {
                         anchors.right: indicatorP.right
                         anchors.margins: 0
 
-                        visible: currentDevice.hasData && (currentDevice.batteryVoltage > 0)
+                        visible: currentDevice.hasData && (currentPreset !== null) && (currentDevice.batteryVoltage > 0)
 
                         property real minV: 4
                         property real maxV: 16
@@ -612,6 +610,16 @@ Loader {
                         spacing: 0
 
                         property int mmm: Theme.componentMargin * (isPhone ? 0.66 : 2.0)
+                        // width of the preset button with its name
+                        property real presetWidth: presetMetrics.advanceWidth + 20 + 4 + Theme.componentMargin * 2
+                        TextMetrics { id: presetMetrics; font: presetButton.font; text: currentPreset ? currentPreset.name : qsTr("preset") }
+
+                        // the PRESET and INTERVAL captions only when everything fits on one line, and the
+                        // preset name only when the interval selector still fits next to it
+                        property bool showLegends: !singleColumn &&
+                                                   (legendPreset.contentWidth + legendInterval.contentWidth + presetWidth +
+                                                    selectorInterval.width + mmm * 7) <= width
+                        property bool showPresetName: (presetWidth + selectorInterval.width + mmm * 3) <= width
 
                         Item { // spacer
                             Layout.preferredWidth: presetRow.mmm
@@ -622,7 +630,7 @@ Loader {
                             Layout.preferredHeight: parent.height
                             Layout.preferredWidth: legendPreset.contentWidth + presetRow.mmm
 
-                            visible: !singleColumn
+                            visible: presetRow.showLegends
                             color: Qt.darker(Theme.colorForeground, 1.03)
 
                             Text {
@@ -635,21 +643,19 @@ Loader {
                         }
 
                         Item { // spacer
-                            visible: !singleColumn
+                            visible: presetRow.showLegends
                             Layout.preferredWidth: presetRow.mmm
                             Layout.preferredHeight: 32
                         }
 
                         SelectorMenuItem {
+                            id: presetButton
                             Layout.preferredHeight: 32
                             Layout.alignment: Qt.AlignVCenter | Qt.AlignLeft
 
                             highlighted: true
 
-                            text: {
-                                if (currentPreset) return currentPreset.name
-                                return qsTr("preset")
-                            }
+                            text: presetRow.showPresetName ? presetMetrics.text : ""
                             source: {
                                 if (currentPreset) return UtilsPresets.getBatteryPresetIcon(currentPreset.type)
                                 return "qrc:/IconLibrary/material-icons/duotone/tune.svg"
@@ -678,7 +684,7 @@ Loader {
                             Layout.preferredWidth: legendInterval.contentWidth + presetRow.mmm
                             Layout.preferredHeight: parent.height
 
-                            visible: !singleColumn
+                            visible: presetRow.showLegends
                             color: Qt.darker(Theme.colorForeground, 1.03)
 
                             Text {
@@ -691,7 +697,7 @@ Loader {
                         }
 
                         Item { // spacer
-                            visible: !singleColumn
+                            visible: presetRow.showLegends
                             Layout.preferredWidth: presetRow.mmm
                             Layout.preferredHeight: 32
                         }
@@ -701,43 +707,9 @@ Loader {
                             Layout.preferredWidth: width
                             Layout.preferredHeight: 32
 
-                            model: ListModel {
-                                id: intervalModel
-                                ListElement { idx: 0; txt: qsTr("realtime"); itv: 1; src: ""; sz: 16; }
-                                ListElement { idx: 1; txt: qsTr("day"); itv: 1; src: ""; sz: 16; }
-                                ListElement { idx: 2; txt: qsTr("week"); itv: 7; src: ""; sz: 16; }
-                                ListElement { idx: 3; txt: qsTr("month"); itv: 30; src: ""; sz: 16; }
-                            }
-
-                            currentSelection: currentInterval
-                            onMenuSelected: (index) => {
-                                currentInterval = index
-                                var changed = false
-                                var maxDays = 30;
-
-                                if (index === 0) {
-                                    if (graphLoader.source !== "charts/ChartBatteryRealTime.qml") {
-                                        graphLoader.source = "charts/ChartBatteryRealTime.qml"
-                                        changed = true
-                                    }
-                                } else {
-                                    maxDays = model.get(index).itv
-                                    if (graphLoader.source !== "charts/ChartBatteryHistory.qml") {
-                                        graphLoader.source = ""
-                                        graphLoader.source = "charts/ChartBatteryHistory.qml"
-                                        changed = true
-                                    } else {
-                                        batteryChart.updateMaxDays(maxDays)
-                                        batteryChart.updateGraph()
-                                    }
-                                }
-
-                                if (changed && graphLoader.asynchronous === false) {
-                                    batteryChart.updateMaxDays(maxDays)
-                                    batteryChart.loadGraph()
-                                    batteryChart.updateGraph()
-                                }
-                            }
+                            model: batteryChart.intervalModel
+                            currentSelection: batteryChart.currentInterval
+                            onMenuSelected: (index) => batteryChart.currentInterval = index
                         }
 
                         Item { // spacer
@@ -750,24 +722,36 @@ Loader {
 
                 ////////
 
-                Loader {
-                    id: graphLoader
+                DeviceChart {
+                    id: batteryChart
                     anchors.top: parent.top
-                    anchors.topMargin: presetStuff.height
+                    anchors.topMargin: presetStuff.height + 12
                     anchors.left: parent.left
+                    anchors.leftMargin: 12
                     anchors.right: parent.right
+                    anchors.rightMargin: 12
                     anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 12
 
-                    asynchronous: false
-                    onLoaded: {
-                        console.log("graphLoader::onLoaded()")
-                        if (graphLoader.asynchronous) {
-                            var maxDays = selectorInterval.model.get(currentInterval).itv
-                            batteryChart.updateMaxDays(maxDays)
-                            batteryChart.loadGraph()
-                            batteryChart.updateGraph()
-                        }
-                    }
+                    graphFamily: "batterymonitor"
+                    minmaxKey: "voltage"
+                    bands: currentPreset ? [ { min: currentPreset.voltageMin, max: currentPreset.voltageMax,
+                                               color: Theme.colorGreen, opacity: 0.2 } ] : []
+
+                    series: [
+                        { key: "voltage", color: Theme.colorGreen, unit: " V", decimals: 2,
+                          bounds: [0, 20], withBands: true },
+                        // for the monitors that don't report a voltage
+                        { key: "battery", color: Theme.colorBlue, unit: " %", decimals: 0,
+                          bounds: [0, 100], fixed: true,
+                          fallbackFor: "voltage" },
+                    ]
+                    intervals: [
+                        { txt: qsTr("realtime"), rt: 60 },
+                        { txt: qsTr("day"), days: 1 },
+                        { txt: qsTr("week"), days: 7 },
+                        { txt: qsTr("month"), days: 30 },
+                    ]
                 }
 
                 ////////

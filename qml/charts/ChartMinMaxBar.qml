@@ -3,11 +3,22 @@ import QtQuick
 import ComponentLibrary
 
 Item {
-    id: chartThermometerMinMaxBar
+    id: chartMinMaxBar
     implicitWidth: 32
     implicitHeight: 128
 
     property int www: 20
+
+    // scale and format of the values, set by the chart
+    property real rangeMin: 0
+    property real rangeMax: 100
+    property bool isTemperature: true
+    property bool isWeight: false // kg, shown in lb with the imperial units
+    property string valueSuffix: "°"
+    property int valueDecimals: 1
+    property real meanThreshold: 0.5 // the mean is only shown if min and max are this far apart
+    property bool showValue2: false // the range of the second value (humidity), in percents
+    property color barColor: Theme.colorGreen
 
     Component.onCompleted: {
         setTemp()
@@ -20,59 +31,65 @@ Item {
     }
 
     onHeightChanged: computeSize()
+    onRangeMinChanged: computeSize()
+    onRangeMaxChanged: computeSize()
 
     function computeSize() {
         if (typeof modelData === "undefined" || !modelData) return
 
-        if (modelData.tempMean < -40) {
+        if (modelData.valueMean < -40) {
             rectangle_temp.visible = false
             rectangle_water_low.visible = false
             rectangle_water_high.visible = false
         } else {
-            var ttt = graphMax > 0 ? 1.15 : 0.85
-            var bbb = graphMin > 0 ? 0.85 : 1.15
             var base = containerbar.height
             var base2 = containerbar.height - rectangle_temp_mean.height
-            var h = UtilsNumber.normalize(modelData.tempMax, graphMin*bbb, graphMax*ttt)
-            var m = UtilsNumber.normalize(modelData.tempMean, graphMin*bbb, graphMax*ttt)
-            var l = UtilsNumber.normalize(modelData.tempMin, graphMin*bbb, graphMax*ttt)
+            var h = UtilsNumber.normalize(modelData.valueMax, rangeMin, rangeMax)
+            var m = UtilsNumber.normalize(modelData.valueMean, rangeMin, rangeMax)
+            var l = UtilsNumber.normalize(modelData.valueMin, rangeMin, rangeMax)
 
             rectangle_temp.visible = true
             rectangle_temp.y = base - (base * h)
             rectangle_temp.height = ((base * h) - (base * l))
 
-            if (rectangle_temp.height < www) {
+            var isTiny = (rectangle_temp.height < www)
+            if (isTiny) {
                 rectangle_temp.y -= (www - rectangle_temp.height) / 2
                 rectangle_temp.height = www
             }
 
-            rectangle_temp_mean.visible = ((modelData.tempMax - modelData.tempMin) > 0.5)
+            // a bar at its minimum size has no room to position the mean
+            rectangle_temp_mean.visible = (!isTiny && (modelData.valueMax - modelData.valueMin) > meanThreshold)
             rectangle_temp_mean.y = base2 - ((base2) * m) - rectangle_temp.y
 
-            if ((modelData.tempMax === modelData.tempMin && modelData.hygroMax === modelData.hygroMin)) {
+            if ((modelData.valueMax === modelData.valueMin && modelData.value2Max === modelData.value2Min)) {
                 text_temp_low.visible = false
                 rectangle_water_low.visible = false
             } else {
                 text_temp_low.visible = true
-                rectangle_water_low.visible = currentDevice.hasHumiditySensor
+                rectangle_water_low.visible = showValue2 && modelData.value2Min > -40
             }
-            rectangle_water_high.visible = currentDevice.hasHumiditySensor
+            rectangle_water_high.visible = showValue2 && modelData.value2Max > -40
         }
     }
 
     function setTemp() {
         if (typeof modelData === "undefined" || !modelData) return
 
-        var th = modelData.tempMax
-        var tl = modelData.tempMin
+        var th = modelData.valueMax
+        var tl = modelData.valueMin
 
-        if (settingsManager.tempUnit === "F") {
-            th = UtilsNumber.tempCelsiusToFahrenheit(modelData.tempMax)
-            tl = UtilsNumber.tempCelsiusToFahrenheit(modelData.tempMin)
+        if (isTemperature && settingsManager.tempUnit === "F") {
+            th = UtilsNumber.tempCelsiusToFahrenheit(modelData.valueMax)
+            tl = UtilsNumber.tempCelsiusToFahrenheit(modelData.valueMin)
+        }
+        if (isWeight && settingsManager.tempUnit === "F") {
+            th = modelData.valueMax * 2.20462
+            tl = modelData.valueMin * 2.20462
         }
 
-        text_temp_high.text = th.toFixed(1) + "°"
-        text_temp_low.text = tl.toFixed(1) + "°"
+        text_temp_high.text = th.toFixed(valueDecimals) + valueSuffix
+        text_temp_low.text = tl.toFixed(valueDecimals) + valueSuffix
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -88,7 +105,7 @@ Item {
         anchors.bottomMargin: 12
         anchors.horizontalCenter: parent.horizontalCenter
 
-        active: (modelData.tempMean < -40)
+        active: (modelData.valueMean < -40)
         asynchronous: true
 
         sourceComponent: IconSvg {
@@ -129,7 +146,7 @@ Item {
             height: 0
             radius: 16
 
-            color: Theme.colorGreen
+            color: chartMinMaxBar.barColor
             opacity: 0.9
 
             border.color: Qt.darker(color, 1.05)
@@ -192,7 +209,7 @@ Item {
                     id: element_water_high
                     anchors.verticalCenter: parent.verticalCenter
                     color: "white"
-                    text: modelData.hygroMax
+                    text: modelData.value2Max.toFixed(0)
                     font.pixelSize: Theme.fontSizeContentVerySmall
                 }
                 Text {
@@ -226,7 +243,7 @@ Item {
                     id: text_water_low
                     anchors.verticalCenter: parent.verticalCenter
                     color: "white"
-                    text: modelData.hygroMin
+                    text: modelData.value2Min.toFixed(0)
                     font.pixelSize: Theme.fontSizeContentVerySmall
                 }
                 Text {

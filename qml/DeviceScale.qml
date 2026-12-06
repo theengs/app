@@ -46,7 +46,7 @@ Loader {
 
         focus: parent.focus
 
-        property alias weightChart: graphLoader.item
+        property alias weightChart: weightChart
 
         property string cccc: headerUnicolor ? Theme.colorHeaderContent : "white"
 
@@ -60,6 +60,7 @@ Loader {
             function onStatusUpdated() { updateHeader() }
             function onDataUpdated() {
                 updateData()
+                updateGraph() // a new weigh-in
             }
             function onRefreshUpdated() {
                 updateData()
@@ -78,9 +79,6 @@ Loader {
             function onAppLanguageChanged() {
                 updateData()
                 updateStatusText()
-            }
-            function onGraphThermometerChanged() {
-                loadGraph()
             }
         }
 
@@ -118,8 +116,6 @@ Loader {
 
         function loadDevice() {
             //console.log("DeviceScale // loadDevice() >> " + currentDevice)
-
-            graphLoader.source = "" // force graph reload
 
             loadGraph()
             updateHeader()
@@ -159,17 +155,16 @@ Loader {
         }
 
         function loadGraph() {
-            if (graphLoader.status !== Loader.Ready) {
-                graphLoader.source = "charts/ChartScaleDataAio.qml"
-            }
+            var series = []
+            if (currentDevice.hasWeight) series.push({ key: "weight", color: Theme.colorGreen, weight: true, decimals: 1, events: true })
+            if (currentDevice.hasImpedance) series.push({ key: "impedance", color: Theme.colorYellow, unit: " Ω", decimals: 0, events: true, axis: "right" })
 
-            if (graphLoader.status === Loader.Ready) {
-                weightChart.loadGraph()
-                weightChart.updateGraph()
-            }
+            weightChart.series = series
+            weightChart.currentInterval = 2 // month
+            weightChart.load()
         }
         function updateGraph() {
-            if (graphLoader.status === Loader.Ready) weightChart.updateGraph()
+            weightChart.update()
         }
 
         ////////
@@ -187,11 +182,10 @@ Loader {
             appContent.state = "DeviceList"
         }
         function isHistoryMode() {
-            if (graphLoader.status === Loader.Ready) return weightChart.isIndicator()
-            return false
+            return weightChart.isIndicator()
         }
         function resetHistoryMode() {
-            if (graphLoader.status === Loader.Ready) weightChart.resetIndicator()
+            weightChart.resetIndicator()
         }
 
         ////////////////////////////////////////////////////////////////////////////
@@ -504,18 +498,30 @@ Loader {
                     return singleColumn ? (parent.height - scaleBox.height) : parent.height
                 }
 
-                Loader {
-                    id: graphLoader
+                ChartIntervalSelector {
+                    id: intervalSelector
                     anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    chart: weightChart
+                }
+
+                DeviceChart {
+                    id: weightChart
+                    anchors.top: intervalSelector.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
 
-                    asynchronous: true
-                    onLoaded: {
-                        weightChart.loadGraph()
-                        weightChart.updateGraph()
-                    }
+                    graphFamily: "scale"
+                    minmaxKey: "weight"
+
+                    // weigh-ins are rare and far apart, there is no realtime view
+                    intervals: [
+                        { txt: qsTr("day"), days: 1 },
+                        { txt: qsTr("week"), days: 7 },
+                        { txt: qsTr("month"), days: 30 },
+                    ]
                 }
             }
         }
