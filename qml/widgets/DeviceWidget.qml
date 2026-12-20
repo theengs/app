@@ -19,7 +19,7 @@ Item {
     // uiautomator on the bench can find it by resource-id, and read its
     // *rendered* values from the children. Each value-bearing Text in
     // this file (textTitle, the inline Texts in componentText_1l/_2l/_3l,
-    // gaugeLegend in componentEnvironmentalGauge / componentBM, legend
+    // gaugeLegend in componentEnvironmentalGauge, legend
     // in componentActuator / componentActuatorWindow) is also annotated
     // ``Accessible.role: Accessible.StaticText`` so it shows up as a
     // child node — see hil.ui_tree on the bench side for the parser
@@ -101,7 +101,7 @@ Item {
             } else if (boxDevice.isMotionSensor) {
                 loaderIndicators.sourceComponent = componentText_2l
             } else if (boxDevice.isBatteryMonitor) {
-                loaderIndicators.sourceComponent = componentBM
+                loaderIndicators.sourceComponent = componentText_1l
             } else if (boxDevice.isActuator) {
                 loaderIndicators.sourceComponent = componentActuator
             } else if (boxDevice.isActuatorWindow) {
@@ -682,6 +682,15 @@ Item {
                 } else if (boxDevice.isScale) {
                     valueText.text = (settingsManager.tempUnit === 'C') ? boxDevice.weight.toFixed(1) : (boxDevice.weight * 2.20462).toFixed(1)
                     unitText.text = (settingsManager.tempUnit === 'C') ? qsTr("kg") : qsTr("lb")
+                } else if (boxDevice.isBatteryMonitor) {
+                    // voltage first, percent only for monitors that don't report one
+                    if (boxDevice.batteryVoltage > 0) {
+                        valueText.text = boxDevice.batteryVoltage.toFixed(2)
+                        unitText.text = "V"
+                    } else {
+                        valueText.text = (boxDevice.batteryPercent >= 0) ? boxDevice.batteryPercent.toFixed(0) : "—"
+                        unitText.text = "%"
+                    }
                 } else if (boxDevice.isGenericDevice) {
                     valueText.text = (boxDevice.temperature > -40) ? boxDevice.temperature.toFixed(1) : "—"
                     unitText.text = "°"
@@ -1126,96 +1135,6 @@ Item {
 
                 valueMin: 0
                 valueMax: 1500
-                value: -1
-
-                background: true
-                backgroundOpacity: 0.33
-            }
-        }
-    }
-
-    ////////////////
-
-    Component {
-        id: componentBM
-
-        Item {
-            width: rowRight.height
-            height: width
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: 4
-
-            function initData() {
-                if (boxDevice.connected) {
-                    // voltage
-                    gaugeLegend.visible = true
-                    gaugeValue.visible = true
-                    gaugeLegend.text = boxDevice.batteryVoltage + "V"
-                    gaugeValue.value = boxDevice.batteryVoltage
-                    gaugeValue.valueMin = 5
-                    gaugeValue.valueMax = 15
-                } else {
-                    // percent
-                    gaugeLegend.text = boxDevice.batteryPercent.toFixed(0) + "%"
-                    gaugeLegend.visible = (boxDevice.batteryPercent >= 0)
-
-                    gaugeValue.visible = (boxDevice.batteryPercent >= 0)
-                    gaugeValue.value = boxDevice.batteryPercent
-                    gaugeValue.valueMin = 0
-                    gaugeValue.valueMax = 100
-                }
-            }
-
-            function updateData() {
-                if (boxDevice.connected) {
-                    // voltage
-                    gaugeLegend.visible = true
-                    gaugeValue.visible = true
-                    gaugeLegend.text = boxDevice.batteryVoltage.toFixed(1) + "V"
-                    gaugeValue.value = boxDevice.batteryVoltage
-                    gaugeValue.valueMin = 5
-                    gaugeValue.valueMax = 15
-                } else {
-                    // percent
-                    gaugeLegend.text = boxDevice.batteryPercent.toFixed(0) + "%"
-                    gaugeLegend.visible = (boxDevice.batteryPercent >= 0)
-
-                    gaugeValue.visible = (boxDevice.batteryPercent >= 0)
-                    gaugeValue.value = boxDevice.batteryPercent
-                    gaugeValue.valueMin = 0
-                    gaugeValue.valueMax = 100
-                }
-            }
-
-            Text {
-                id: gaugeLegend
-                anchors.centerIn: parent
-
-                text: "%"
-                textFormat: Text.PlainText
-                font.pixelSize: Theme.fontSizeContent
-                color: Theme.colorSubText
-
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-
-            ProgressArc {
-                id: gaugeValue
-                anchors.fill: parent
-
-                backgroundColor: {
-                    if (value < 25) return Theme.colorRed
-                    else if (value < 50) return Theme.colorOrange
-                    return Theme.colorBlue
-                }
-
-                arcColor: backgroundColor
-                arcWidth: isPhone ? 8 : (hugeMode ? 12 : 10)
-                arcSpan: 270
-
-                valueMin: 0
-                valueMax: 100
                 value: -1
 
                 background: true

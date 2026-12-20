@@ -43,35 +43,18 @@ class DeviceTheengsProbes: public DeviceTheengs
     Q_OBJECT
 
     Q_PROPERTY(QString preset READ getPreset WRITE setPreset NOTIFY presetUpdated)
-    Q_PROPERTY(int realtimeWindow READ getRtWindow WRITE setRtWindow NOTIFY rtWindowUpdated)
-
     // probe rt data
     bool m_capture_started = false;
     QList <int> m_capture_range_was;
 
-    QList <std::pair<QDateTime, float>> m_rt_probe[6];
-    QList <std::pair<QDateTime, float>> m_rt_san_probe[6];
-
-    QElapsedTimer m_rt_lastupdate;
-
     // probe settings
     QString m_preset;
-    int m_realtime_window = 5;
 
     QString getPreset() const { return m_preset; }
     void setPreset(const QString &p);
 
-    int getRtWindow() const { return m_realtime_window; }
-    void setRtWindow(const int w);
-
-    void sanetizeRtCapture(int index);
-
 signals:
     void presetUpdated();
-    void rtGraphCleaned();
-    void rtGraphUpdated();
-    void rtWindowUpdated();
-
     void rtProbe1Updated();
     void rtProbe2Updated();
     void rtProbe3Updated();
@@ -92,18 +75,10 @@ public:
     void parseTheengsProps(const QString &json);
     void parseTheengsAdvertisement(const QString &json);
 
-    // Chart probe realtime/AIO
+    bool hasRealtime() const { return (m_deviceModel != "TPMS"); }
+
+    // realtime capture (graph and notifications)
     Q_INVOKABLE void startRtCapture(bool start = true);
-    Q_INVOKABLE void getChartData_probeRT(QDateTimeAxis *axis,
-                                          QLineSeries *temp1, QLineSeries *temp2,
-                                          QLineSeries *temp3, QLineSeries *temp4,
-                                          QLineSeries *temp5, QLineSeries *temp6,
-                                          bool reload = false);
-    Q_INVOKABLE void getChartData_probeAIO(int maxDays,
-                                           QDateTimeAxis *axis,
-                                           QLineSeries *temp1, QLineSeries *temp2,
-                                           QLineSeries *temp3, QLineSeries *temp4,
-                                           QLineSeries *temp5, QLineSeries *temp6);
 };
 
 /* ************************************************************************** */

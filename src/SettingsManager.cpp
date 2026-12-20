@@ -158,8 +158,16 @@ bool SettingsManager::readSettings()
         if (settings.contains("settings/graphHistory"))
             m_graphHistogram = settings.value("settings/graphHistory").toString();
 
+        // previous settings, before every device family had its own
         if (settings.contains("settings/graphThermometer"))
-            m_graphThermometer = settings.value("settings/graphThermometer").toString();
+            m_graphModes.insert("thermometer", settings.value("settings/graphThermometer").toString());
+        if (settings.contains("settings/graphBatteryMonitor"))
+            m_graphModes.insert("batterymonitor", settings.value("settings/graphBatteryMonitor").toString());
+
+        settings.beginGroup("settings/graphMode");
+        for (const QString &family: settings.childKeys())
+            m_graphModes.insert(family, settings.value(family).toString());
+        settings.endGroup();
 
         if (settings.contains("settings/graphShowDots"))
             m_graphShowDots = settings.value("settings/graphShowDots").toBool();
@@ -284,7 +292,11 @@ bool SettingsManager::writeSettings()
         settings.setValue("settings/updateIntervalThermo", m_updateIntervalThermometer);
         //settings.setValue("settings/updateIntervalEnv", m_updateIntervalEnvironmental);
         settings.setValue("settings/graphHistory", m_graphHistogram);
-        settings.setValue("settings/graphThermometer", m_graphThermometer);
+        settings.remove("settings/graphThermometer");
+        settings.remove("settings/graphBatteryMonitor");
+        settings.remove("settings/graphMode");
+        for (auto it = m_graphModes.constBegin(); it != m_graphModes.constEnd(); ++it)
+            settings.setValue("settings/graphMode/" + it.key(), it.value());
         settings.setValue("settings/graphShowDots", m_graphShowDots);
         settings.setValue("settings/bigIndicator", m_bigIndicator);
         settings.setValue("settings/compactView", m_compactView);
@@ -374,8 +386,8 @@ void SettingsManager::resetSettings()
 
     m_graphHistogram = "monthly";
     Q_EMIT graphHistogramChanged();
-    m_graphThermometer = "minmax";
-    Q_EMIT graphThermometerChanged();
+    m_graphModes.clear();
+    Q_EMIT graphModesChanged();
     m_graphShowDots = false;
     Q_EMIT graphShowDotsChanged();
 
@@ -612,13 +624,36 @@ void SettingsManager::setGraphHistogram(const QString &value)
     }
 }
 
-void SettingsManager::setGraphThermometer(const QString &value)
+/*!
+ * \brief Graph mode ("lines" or "minmax") of each device family.
+ *
+ * The families are "thermometer", "batterymonitor", "probe", "scale" and "plantsensor".
+ * Thermometers show the daily min/max unless told otherwise, the others their curves.
+ */
+QVariantMap SettingsManager::getGraphModes() const
 {
-    if (m_graphThermometer != value)
+    QVariantMap modes = {
+        {"thermometer", "minmax"},
+        {"batterymonitor", "lines"},
+        {"probe", "lines"},
+        {"scale", "lines"},
+        {"plantsensor", "lines"},
+    };
+    for (auto it = m_graphModes.constBegin(); it != m_graphModes.constEnd(); ++it)
+        modes.insert(it.key(), it.value());
+
+    return modes;
+}
+
+void SettingsManager::setGraphMode(const QString &family, const QString &mode)
+{
+    if (family.isEmpty() || (mode != "lines" && mode != "minmax")) return;
+
+    if (getGraphModes().value(family).toString() != mode)
     {
-        m_graphThermometer = value;
+        m_graphModes.insert(family, mode);
         writeSettings();
-        Q_EMIT graphThermometerChanged();
+        Q_EMIT graphModesChanged();
     }
 }
 

@@ -309,30 +309,32 @@ class ChartDataMinMax: public QObject
     Q_PROPERTY(int hour READ getHour CONSTANT)
     Q_PROPERTY(QDateTime datetime READ getDateTime CONSTANT)
 
-    Q_PROPERTY(float tempMin READ getTempMin CONSTANT)
-    Q_PROPERTY(float tempMean READ getTempMean CONSTANT)
-    Q_PROPERTY(float tempMax READ getTempMax CONSTANT)
-    Q_PROPERTY(int hygroMin READ getHygroMin CONSTANT)
-    Q_PROPERTY(int hygroMax READ getHygroMax CONSTANT)
+    // the data shown by the bar, -99 for a day without records
+    Q_PROPERTY(float valueMin READ getValueMin CONSTANT)
+    Q_PROPERTY(float valueMean READ getValueMean CONSTANT)
+    Q_PROPERTY(float valueMax READ getValueMax CONSTANT)
+    // an optional second data, only its range is shown (ex: humidity under temperature)
+    Q_PROPERTY(float value2Min READ getValue2Min CONSTANT)
+    Q_PROPERTY(float value2Max READ getValue2Max CONSTANT)
 
     QDateTime datetime;
 
-    float tempMin;
-    float tempMean = -99.f;
-    float tempMax;
-    int hygroMin;
-    int hygroMax;
+    float valueMin = -99.f;
+    float valueMean = -99.f;
+    float valueMax = -99.f;
+    float value2Min = -99.f;
+    float value2Max = -99.f;
 
 public:
     ChartDataMinMax(const QDateTime &dt,
-                    float tmin, float t, float tmax,
-                    int hmin, int hmax,
+                    float vmin, float v, float vmax,
+                    float v2min, float v2max,
                     QObject *parent) : QObject(parent)
     {
         datetime = dt;
 
-        tempMin = tmin; tempMean = t; tempMax = tmax;
-        hygroMin = hmin; hygroMax = hmax;
+        valueMin = vmin; valueMean = v; valueMax = vmax;
+        value2Min = v2min; value2Max = v2max;
     }
 
 public slots:
@@ -341,11 +343,11 @@ public slots:
     int getHour() { return datetime.time().hour(); }
     QDateTime getDateTime() { return datetime; }
 
-    float getTempMin() { return tempMin; }
-    float getTempMean() { return tempMean; }
-    float getTempMax() { return tempMax; }
-    int getHygroMin() { return hygroMin; }
-    int getHygroMax() { return hygroMax; }
+    float getValueMin() { return valueMin; }
+    float getValueMean() { return valueMean; }
+    float getValueMax() { return valueMax; }
+    float getValue2Min() { return value2Min; }
+    float getValue2Max() { return value2Max; }
 };
 
 /* ************************************************************************** */

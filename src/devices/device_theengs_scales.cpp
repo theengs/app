@@ -47,7 +47,7 @@ DeviceTheengsScales::DeviceTheengsScales(const QString &deviceAddr, const QStrin
     m_deviceBluetoothMode = DeviceUtils::DEVICE_BLE_ADVERTISEMENT;
 
     parseTheengsProps(devicePropsJson);
-    getSqlScaleData(12*60);
+    getSqlLastValues(12*60);
 }
 
 DeviceTheengsScales::DeviceTheengsScales(const QBluetoothDeviceInfo &d,
@@ -60,7 +60,7 @@ DeviceTheengsScales::DeviceTheengsScales(const QBluetoothDeviceInfo &d,
     m_deviceBluetoothMode = DeviceUtils::DEVICE_BLE_ADVERTISEMENT;
 
     parseTheengsProps(devicePropsJson);
-    getSqlScaleData(12*60);
+    getSqlLastValues(12*60);
 }
 
 DeviceTheengsScales::~DeviceTheengsScales()
@@ -140,26 +140,14 @@ void DeviceTheengsScales::parseTheengsAdvertisement(const QString &json)
     {
         m_lastUpdate = QDateTime::currentDateTime();
 
-        if (needsUpdateDb() && m_weightMode == "person")
+        // chart data: every weigh-in, in kg
+        if (m_weightMode == "person")
         {
-            if (m_dbInternal || m_dbExternal)
-            {
-                // SQL date format YYYY-MM-DD HH:MM:SS
-
-                QSqlQuery addData;
-                addData.prepare("REPLACE INTO sensorTheengs (deviceAddr, timestamp, weight, impedance)"
-                                " VALUES (:deviceAddr, :ts, :weight, :impedance)");
-                addData.bindValue(":deviceAddr", getAddress());
-                addData.bindValue(":ts", m_lastUpdate.toString("yyyy-MM-dd hh:mm:ss"));
-                addData.bindValue(":weight", m_weight);
-                addData.bindValue(":impedance", m_impedance);
-
-                if (addData.exec())
-                    m_lastUpdateDatabase = m_lastUpdate;
-                else
-                    qWarning() << "> DeviceTheengsScales addData.exec() ERROR"
-                               << addData.lastError().type() << ":" << addData.lastError().text();
-            }
+            float kg = m_weight;
+            if (m_weightUnit == "lb") kg = m_weight / 2.20462f;
+            else if (m_weightUnit == "jin") kg = m_weight / 2.f;
+            if (m_weight > -99) addChartEvent("weight", m_lastUpdate, kg);
+            if (m_impedance > -99) addChartEvent("impedance", m_lastUpdate, m_impedance);
         }
 
         refreshDataFinished(true);
@@ -168,67 +156,5 @@ void DeviceTheengsScales::parseTheengsAdvertisement(const QString &json)
 
 /* ************************************************************************** */
 /* ************************************************************************** */
-
-void DeviceTheengsScales::getChartData_scaleAIO(int maxDays, QDateTimeAxis *axis,
-                                                QLineSeries *weight, QLineSeries *impedance)
-{
-    if (m_dbInternal || m_dbExternal)
-    {
-        QString time = "datetime('now', 'localtime', '-" + QString::number(maxDays) + " days')";
-        if (m_dbExternal) time = "DATE_SUB(NOW(), INTERVAL " + QString::number(maxDays) + " DAY)";
-
-        QSqlQuery graphData;
-        graphData.prepare("SELECT timestamp, weight, impedance " \
-                          "FROM sensorTheengs " \
-                          "WHERE deviceAddr = :deviceAddr AND timestamp >= " + time + ";");
-        graphData.bindValue(":deviceAddr", getAddress());
-
-        if (graphData.exec() == false)
-        {
-            qWarning() << "> graphData.exec() ERROR" << graphData.lastError().type() << ":" << graphData.lastError().text();
-            return;
-        }
-
-        axis->setFormat("dd MMM");
-        axis->setMax(QDateTime::currentDateTime());
-        bool minSet = false;
-        bool minmaxChanged = false;
-
-        while (graphData.next())
-        {
-            QDateTime date = QDateTime::fromString(graphData.value(0).toString(), "yyyy-MM-dd hh:mm:ss");
-            if (!minSet)
-            {
-                axis->setMin(date);
-                minSet = true;
-            }
-            qint64 timecode = date.toMSecsSinceEpoch();
-
-            // data
-            weight->append(timecode, graphData.value(1).toReal());
-            impedance->append(timecode, graphData.value(2).toReal());
-
-            // min/max
-            if (graphData.value(1).toFloat() > -99 && graphData.value(1).toFloat() < m_weightMin) {
-                m_weightMin = graphData.value(1).toFloat();
-                minmaxChanged = true;
-            }
-            if (graphData.value(2).toInt() > -99 && graphData.value(2).toInt() < m_impedanceMin) {
-                m_impedanceMin = graphData.value(2).toInt();
-                minmaxChanged = true;
-            }
-            if (graphData.value(1).toFloat() > -99 && graphData.value(1).toFloat() > m_weightMax) {
-                m_weightMax = graphData.value(1).toFloat();
-                minmaxChanged = true;
-            }
-            if (graphData.value(2).toInt() > -99 && graphData.value(2).toInt() > m_impedanceMax) {
-                m_impedanceMax = graphData.value(2).toInt();
-                minmaxChanged = true;
-            }
-        }
-
-        if (minmaxChanged) { Q_EMIT minmaxUpdated(); }
-    }
-}
 
 /* ************************************************************************** */

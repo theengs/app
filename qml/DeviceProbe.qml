@@ -12,7 +12,6 @@ Loader {
 
     property var currentDevice: null
     property var currentPreset: null
-    property int currentInterval: 0
 
     ////////
 
@@ -55,7 +54,7 @@ Loader {
 
         focus: parent.focus
 
-        property alias probeChart: graphLoader.item
+        property alias probeChart: probeChart
 
         property string cccc: headerUnicolor ? Qt.lighter(Theme.colorHeaderContent, 1.33) : "white"
 
@@ -120,15 +119,8 @@ Loader {
             console.log("DeviceProbe // loadDevice() >> " + currentDevice)
 
             currentPreset = tempPresetsManager.getPreset(currentDevice.preset)
-            currentInterval = currentDevice.realtimeWindow
-            if (currentInterval === 60) selectorInterval.currentSelection = 3
-            else if (currentInterval === 30) selectorInterval.currentSelection = 2
-            else if (currentInterval === 10) selectorInterval.currentSelection = 1
-            else selectorInterval.currentSelection = 0
-
             if (currentDevice.hasProbesBBQ) currentDevice.startRtCapture(true)
 
-            graphLoader.source = "" // force graph reload
             loadGraph()
 
             updateHeader()
@@ -170,15 +162,17 @@ Loader {
         function loadGraph() {
             if (currentDevice.hasProbesTPMS) return
 
-            if (graphLoader.status !== Loader.Ready) {
-                graphLoader.source = "charts/ChartProbeRealTime.qml"
-                //graphLoader.source = "charts/ChartProbeDataAio.qml" // disabled
+            var colors = [ Theme.colorMaterialBlue, Theme.colorMaterialDeepPurple, Theme.colorMaterialLightGreen,
+                           Theme.colorYellow, Theme.colorOrange, Theme.colorRed ]
+            var series = []
+            for (var i = 1; i <= 6; i++) {
+                if (!currentDevice["hasTemperature" + i]) continue
+                series.push({ key: "temperature" + i, color: colors[i-1], temperature: true, decimals: 1,
+                              group: "temperature", range: [0, 100] })
             }
-
-            if (graphLoader.status === Loader.Ready && graphLoader.asynchronous === false) {
-                probeChart.loadGraph()
-                probeChart.updateGraph()
-            }
+            probeChart.series = series
+            probeChart.currentInterval = 0 // realtime
+            probeChart.load()
         }
         function updateGraph() {
             // handled internaly
@@ -200,11 +194,10 @@ Loader {
             if (isMobile) mobileUI.setScreenAlwaysOn(false)
         }
         function isHistoryMode() {
-            if (graphLoader.status === Loader.Ready) return probeChart.isIndicator()
-            return false
+            return probeChart.isIndicator()
         }
         function resetHistoryMode() {
-            if (graphLoader.status === Loader.Ready) probeChart.resetIndicator()
+            probeChart.resetIndicator()
         }
 
         ////////////////////////////////////////////////////////////////////////
@@ -1261,6 +1254,16 @@ Loader {
                             spacing: 0
 
                             property int mmm: Theme.componentMargin * (isPhone ? 0.66 : 2.0)
+                            // width of the preset button with its name
+                            property real presetWidth: presetMetrics.advanceWidth + 20 + 4 + Theme.componentMargin * 2
+                            TextMetrics { id: presetMetrics; font: presetButton.font; text: currentPreset ? currentPreset.name : qsTr("preset") }
+
+                            // the PRESET and INTERVAL captions only when everything fits on one line, and the
+                            // preset name only when the interval selector still fits next to it
+                            property bool showLegends: !singleColumn &&
+                                                       (legendPreset.contentWidth + legendInterval.contentWidth + presetWidth +
+                                                        selectorInterval.width + mmm * 7) <= width
+                            property bool showPresetName: (presetWidth + selectorInterval.width + mmm * 3) <= width
 
                             Item { // spacer
                                 Layout.preferredWidth: presetRow.mmm
@@ -1271,7 +1274,7 @@ Loader {
                                 Layout.preferredHeight: parent.height
                                 Layout.preferredWidth: legendPreset.contentWidth + presetRow.mmm
 
-                                visible: !singleColumn
+                                visible: presetRow.showLegends
                                 color: Qt.darker(Theme.colorForeground, 1.03)
 
                                 Text {
@@ -1284,21 +1287,19 @@ Loader {
                             }
 
                             Item { // spacer
-                                visible: !singleColumn
+                                visible: presetRow.showLegends
                                 Layout.preferredWidth: presetRow.mmm
                                 Layout.preferredHeight: 32
                             }
 
                             SelectorMenuItem {
+                                id: presetButton
                                 Layout.preferredHeight: 32
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignLeft
 
                                 highlighted: true
 
-                                text: {
-                                    if (currentPreset) return currentPreset.name
-                                    return qsTr("preset")
-                                }
+                                text: presetRow.showPresetName ? presetMetrics.text : ""
                                 source: {
                                     if (currentPreset) return UtilsPresets.getPresetIcon(currentPreset.type)
                                     return "qrc:/IconLibrary/material-icons/duotone/tune.svg"
@@ -1328,7 +1329,7 @@ Loader {
                                 Layout.preferredWidth: legendInterval.contentWidth + presetRow.mmm
                                 Layout.preferredHeight: parent.height
 
-                                visible: !singleColumn
+                                visible: presetRow.showLegends
                                 color: Qt.darker(Theme.colorForeground, 1.03)
 
                                 Text {
@@ -1341,7 +1342,7 @@ Loader {
                             }
 
                             Item { // spacer
-                                visible: !singleColumn
+                                visible: presetRow.showLegends
                                 Layout.preferredWidth: presetRow.mmm
                                 Layout.preferredHeight: 32
                             }
@@ -1351,30 +1352,9 @@ Loader {
                                 Layout.preferredWidth: width
                                 Layout.preferredHeight: 32
 
-                                model: ListModel {
-                                    id: intervalModel
-                                    ListElement { idx: 0; txt: qsTr("5m"); itv: 5; src: ""; sz: 16; }
-                                    ListElement { idx: 1; txt: qsTr("10m"); itv: 10; src: ""; sz: 16; }
-                                    ListElement { idx: 2; txt: qsTr("30m"); itv: 30; src: ""; sz: 16; }
-                                    ListElement { idx: 3; txt: qsTr("60m"); itv: 60; src: ""; sz: 16; }
-                                }
-
-                                currentSelection: {
-                                    if (currentInterval === 60) return 3
-                                    if (currentInterval === 30) return 2
-                                    if (currentInterval === 10) return 1
-                                    return 0
-                                }
-                                onMenuSelected: (index) => {
-                                    currentSelection = index
-                                    var value = model.get(index).itv
-
-                                    currentInterval = value
-                                    if (currentDevice) {
-                                        currentDevice.realtimeWindow = value
-                                        probeChart.reloadGraph()
-                                    }
-                                }
+                                model: probeChart.intervalModel
+                                currentSelection: probeChart.currentInterval
+                                onMenuSelected: (index) => probeChart.currentInterval = index
                             }
 
                             Item { // spacer
@@ -1439,22 +1419,42 @@ Loader {
 
                 ////////
 
-                Loader {
-                    id: graphLoader
+                DeviceChart {
+                    id: probeChart
                     anchors.top: parent.top
-                    anchors.topMargin: presetStuff.height
+                    anchors.topMargin: presetStuff.height + 12
                     anchors.left: parent.left
+                    anchors.leftMargin: 12
                     anchors.right: parent.right
+                    anchors.rightMargin: 12
                     anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 12
 
-                    asynchronous: true
-                    onLoaded: {
-                        //console.log("graphLoader::onLoaded()")
-                        if (graphLoader.asynchronous) {
-                            probeChart.loadGraph()
-                            probeChart.updateGraph()
+                    visible: !currentDevice.hasProbesTPMS
+
+                    graphFamily: "probe"
+                    minmaxKey: "temperature1"
+
+                    // the ranges of the preset
+                    bands: {
+                        var b = []
+                        if (!currentPreset) return b
+                        var ranges = currentPreset.ranges
+                        for (var i = 0; i < ranges.length; i++) {
+                            var line = (ranges[i].name === "Safe internal temperature" && ranges[i].tempMin === ranges[i].tempMax)
+                            b.push({ min: ranges[i].tempMin, max: ranges[i].tempMaxGraph, color: Theme.colorRed,
+                                     opacity: line ? 1 : (0.66 - (i * 0.066)) })
                         }
+                        return b
                     }
+
+                    // the realtime axis starts at the first sample, so a short cook fills it too
+                    intervals: [
+                        { txt: qsTr("realtime"), rt: 60 },
+                        { txt: qsTr("day"), days: 1 },
+                        { txt: qsTr("week"), days: 7 },
+                        { txt: qsTr("month"), days: 30 },
+                    ]
                 }
 
                 ////////

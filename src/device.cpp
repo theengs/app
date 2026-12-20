@@ -382,8 +382,7 @@ void Device::actionClearData()
         }
 
         QSqlQuery deleteData;
-        if (isEnvironmentalSensor()) deleteData.prepare("DELETE FROM sensorData WHERE deviceAddr = :deviceAddr");
-        else deleteData.prepare("DELETE FROM plantData WHERE deviceAddr = :deviceAddr");
+        deleteData.prepare("DELETE FROM chartData WHERE deviceAddr = :deviceAddr");
         deleteData.bindValue(":deviceAddr", getAddress());
         if (deleteData.exec())
         {
@@ -936,11 +935,6 @@ bool Device::needsUpdateRt() const
 }
 
 bool Device::needsUpdateDb() const
-{
-    return false;
-}
-
-bool Device::needsUpdateDb_mini() const
 {
     return false;
 }

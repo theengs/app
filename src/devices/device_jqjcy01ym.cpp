@@ -186,35 +186,12 @@ void DeviceJQJCY01YM::parseAdvertisementData(const uint16_t adv_mode,
             {
                 m_lastUpdate = QDateTime::currentDateTime();
 
-                if (needsUpdateDb_mini())
-                {
-                    if (m_dbInternal || m_dbExternal)
-                    {
-                        // SQL date format YYYY-MM-DD HH:MM:SS
+                // chart data
+                addChartValue("temperature", m_lastUpdate, m_temperature);
+                addChartValue("humidity", m_lastUpdate, m_humidity);
+                addChartValue("formaldehyde", m_lastUpdate, m_hcho);
 
-                        QSqlQuery addData;
-                        addData.prepare("REPLACE INTO sensorData (deviceAddr, timestamp_rounded, timestamp, temperature, humidity, hcho)"
-                                        " VALUES (:deviceAddr, :timestamp_rounded, :timestamp, :temp, :humi, :hcho)");
-                        addData.bindValue(":deviceAddr", getAddress());
-                        addData.bindValue(":timestamp_rounded", m_lastUpdate.toString("yyyy-MM-dd hh:00:00"));
-                        addData.bindValue(":timestamp", m_lastUpdate.toString("yyyy-MM-dd hh:mm:ss"));
-                        addData.bindValue(":temp", m_temperature);
-                        addData.bindValue(":humi", m_humidity);
-                        addData.bindValue(":hcho", m_hcho);
-
-                        if (addData.exec())
-                        {
-                            m_lastUpdateDatabase = m_lastUpdate;
-                        }
-                        else
-                        {
-                            qWarning() << "> DeviceJQJCY01YM addData.exec() ERROR"
-                                       << addData.lastError().type() << ":" << addData.lastError().text();
-                        }
-                    }
-
-                    refreshDataFinished(true);
-                }
+                refreshDataFinished(true);
             }
 /*
             if (batt > -99 || temp > -99.f || humi > -99.f || form > -99.f)
@@ -241,26 +218,7 @@ bool DeviceJQJCY01YM::hasData() const
         return true;
 
     // Otherwise, check if we have stored data
-    if (m_dbInternal || m_dbExternal)
-    {
-        QSqlQuery hasData;
-        hasData.prepare("SELECT COUNT(*) FROM sensorData WHERE deviceAddr = :deviceAddr;");
-        hasData.bindValue(":deviceAddr", getAddress());
-
-        if (hasData.exec() == false)
-        {
-            qWarning() << "> hasData.exec(DeviceJQJCY01YM) ERROR"
-                       << hasData.lastError().type() << ":" << hasData.lastError().text();
-        }
-
-        while (hasData.next())
-        {
-            if (hasData.value(0).toInt() > 0) // data count
-                return true;
-        }
-    }
-
-    return false;
+    return (countChartData(QString(), 0) > 0);
 }
 
 /* ************************************************************************** */

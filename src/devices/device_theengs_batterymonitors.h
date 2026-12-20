@@ -40,32 +40,17 @@ class DeviceTheengsBatteryMonitors: public DeviceTheengs
     Q_OBJECT
 
     Q_PROPERTY(QString preset READ getPreset WRITE setPreset NOTIFY presetUpdated)
-    Q_PROPERTY(int realtimeWindow READ getRtWindow WRITE setRtWindow NOTIFY rtWindowUpdated)
-
-    // battery monitor rt data
-    QList <std::pair<QDateTime, float>> m_rt_batt_percent;
-    QList <std::pair<QDateTime, float>> m_rt_batt_voltage;
-
-    QElapsedTimer m_rt_lastupdate;
 
     // battery monitor settings
     QString m_preset;
-    int m_realtime_window = 60;
 
     QString getPreset() const { return m_preset; }
     void setPreset(const QString &p);
-
-    int getRtWindow() const { return m_realtime_window; }
-    void setRtWindow(const int w);
 
 protected:
     bool areValuesValid_voltagepercent(const float v, const int p) const;
     bool areValuesValid_voltage(const float v) const;
     bool areValuesValid_percent(const int p) const;
-
-    bool addDatabaseRecord_voltagepercent(const int64_t timestamp, const float v, const int p);
-    bool addDatabaseRecord_voltage(const int64_t timestamp, const float v);
-    bool addDatabaseRecord_percent(const int64_t timestamp, const int p);
 
     bool addRealtimeRecord_voltagepercent(const QDateTime &timestamp, const float v, const int p);
     bool addRealtimeRecord_voltage(const QDateTime &timestamp, const float v);
@@ -73,9 +58,6 @@ protected:
 
 signals:
     void presetUpdated();
-    void rtGraphCleaned();
-    void rtGraphUpdated();
-    void rtWindowUpdated();
 
 public:
     DeviceTheengsBatteryMonitors(const QString &deviceAddr, const QString &deviceName,
@@ -90,11 +72,7 @@ public:
     void parseTheengsProps(const QString &json);
     void parseTheengsAdvertisement(const QString &json);
 
-    // Chart battery monitoring
-    Q_INVOKABLE void getChartData_batteryRT(QDateTimeAxis *axis, QLineSeries *batt_p, QLineSeries *batt_v,
-                                            bool reload = false);
-    Q_INVOKABLE void getChartData_batteryHistory(QDateTimeAxis *axis, QLineSeries *batt_p, QLineSeries *batt_v,
-                                                 bool reload = false, int days = 30);
+    bool hasRealtime() const { return true; }
 };
 
 /* ************************************************************************** */

@@ -37,12 +37,6 @@ class DeviceTheengsThermometers: public DeviceTheengs
 {
     Q_OBJECT
 
-    bool areValuesValid_thermometer(const float t) const;
-    bool addDatabaseRecord_thermometer(const int64_t timestamp, const float t);
-
-    bool areValuesValid_hygrometer(const float t, const float h) const;
-    bool addDatabaseRecord_hygrometer(const int64_t timestamp, const float t, const float h);
-
 public:
     DeviceTheengsThermometers(const QString &deviceAddr, const QString &deviceName,
                               const QString &deviceModel, const QString &devicePropsJson,
@@ -56,12 +50,7 @@ public:
     void parseTheengsProps(const QString &json);
     void parseTheengsAdvertisement(const QString &json);
 
-    // Chart thermometer "min/max"
-    Q_INVOKABLE void updateChartData_thermometerMinMax(int maxDays);
-
-    // Chart thermometer "AIO"
-    Q_INVOKABLE void getChartData_thermometerAIO(int maxDays, QDateTimeAxis *axis,
-                                                 QLineSeries *temp, QLineSeries *hygro);
+    bool hasRealtime() const { return true; }
 };
 
 /* ************************************************************************** */

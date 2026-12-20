@@ -705,9 +705,10 @@ void DeviceFlowerCare::parseAdvertisementData(const uint16_t adv_mode,
                     }
                 }
             }
-            else if (data[12] == 8 && data_size >= 17)
+            else if (data[12] == 8 && data_size >= 16)
             {
-                moist = static_cast<int16_t>(data[15] + (data[16] << 8));
+                // a single byte (object 0x1008, length 1)
+                moist = data[15];
                 if (moist != m_soilMoisture)
                 {
                     if (moist >= 0 && moist <= 100)
@@ -762,17 +763,18 @@ void DeviceFlowerCare::parseAdvertisementData(const uint16_t adv_mode,
                 }
             }
 
+            // chart data, each advertisement carries one value
+            const QDateTime now = QDateTime::currentDateTime();
+            if (temp > -30.f && temp < 100.f) addChartValue("temperature", now, temp);
+            if (humi >= 0.f && humi <= 100.f) addChartValue("humidity", now, humi);
+            if (lumi >= 0 && lumi < 150000) addChartValue("illuminance", now, lumi);
+            if (moist >= 0 && moist <= 100) addChartValue("moisture", now, moist);
+            if (fert >= 0 && fert < 20000) addChartValue("conductivity", now, fert);
+            if (form >= 0.f && form <= 100.f) addChartValue("formaldehyde", now, form);
+
             if (m_soilMoisture > -99 && m_soilConductivity > -99 && m_temperature > -99.f && m_luminosityLux > -99)
             {
-                m_lastUpdate = QDateTime::currentDateTime();
-
-                if (needsUpdateDb_mini())
-                {
-                    //addDatabaseRecord(m_lastUpdate.toSecsSinceEpoch(),
-                    //                  m_soilMoisture, m_soilConductivity, -99.f, -99.f,
-                    //                  m_temperature, -99.f, m_luminosityLux);
-                }
-
+                m_lastUpdate = now;
                 refreshDataFinished(true);
             }
 /*

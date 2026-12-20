@@ -235,11 +235,9 @@ protected:
     QVariant getGenericData() const { return QVariant::fromValue(m_genericData); }
 
 protected:
-    virtual bool getSqlProbeData(int minutes);
-    virtual bool getSqlTpmsData(int minutes);
-    virtual bool getSqlScaleData(int minutes);
 
     virtual bool hasData() const override;
+    virtual void setLastValue(const QString &key, const float value) override;
 
 public:
     DeviceTheengs(const QString &deviceAddr, const QString &deviceName, const QString &deviceModel, QObject *parent = nullptr);

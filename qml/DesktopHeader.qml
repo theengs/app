@@ -169,19 +169,19 @@ Rectangle {
             height: compact ? 36 : 34
             anchors.verticalCenter: parent.verticalCenter
 
-            visible: (appContent.state === "DeviceThermometer")
+            visible: (graphFamily !== "")
 
-            source: (settingsManager.graphThermometer === "lines") ? "qrc:/IconLibrary/material-icons/duotone/insert_chart.svg" : "qrc:/IconLibrary/material-symbols/timeline.svg";
+            property string graphFamily: UtilsDeviceSensors.getGraphFamily(appContent.state, selectedDevice)
+            property string graphMode: settingsManager.graphModes[graphFamily] ?? "lines"
+
+            source: (graphMode === "lines") ? "qrc:/IconLibrary/material-icons/duotone/insert_chart.svg" : "qrc:/IconLibrary/material-symbols/timeline.svg";
             tooltipText: qsTr("Switch graph")
             iconColor: Theme.colorHeaderContent
             textColor: Theme.colorHeaderContent
             backgroundColor: Theme.colorHeaderHighlight
 
             onClicked: {
-                if (settingsManager.graphThermometer === "lines")
-                    settingsManager.graphThermometer = "minmax"
-                else
-                    settingsManager.graphThermometer = "lines"
+                settingsManager.setGraphMode(graphFamily, (graphMode === "lines") ? "minmax" : "lines")
             }
         }
         ButtonCompactable {

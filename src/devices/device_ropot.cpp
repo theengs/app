@@ -658,9 +658,10 @@ void DeviceRopot::parseAdvertisementData(const uint16_t adv_mode,
                     }
                 }
             }
-            else if (data[12] == 8 && data_size >= 17)
+            else if (data[12] == 8 && data_size >= 16)
             {
-                moist = static_cast<int16_t>(data[15] + (data[16] << 8));
+                // a single byte (object 0x1008, length 1)
+                moist = data[15];
                 if (moist != m_soilMoisture)
                 {
                     if (moist >= 0 && moist <= 100)
@@ -715,17 +716,16 @@ void DeviceRopot::parseAdvertisementData(const uint16_t adv_mode,
                 }
             }
 
+            // chart data, each advertisement carries one value
+            const QDateTime now = QDateTime::currentDateTime();
+            if (temp > -30.f && temp < 100.f) addChartValue("temperature", now, temp);
+            if (lumi >= 0 && lumi < 150000) addChartValue("illuminance", now, lumi);
+            if (moist >= 0 && moist <= 100) addChartValue("moisture", now, moist);
+            if (fert >= 0 && fert < 20000) addChartValue("conductivity", now, fert);
+
             if (m_soilMoisture > -99 && m_soilConductivity > -99 && m_temperature > -99.f)
             {
-                m_lastUpdate = QDateTime::currentDateTime();
-
-                if (needsUpdateDb_mini())
-                {
-                    //addDatabaseRecord(m_lastUpdate.toSecsSinceEpoch(),
-                    //                  m_soilMoisture, m_soilConductivity, -99.f, -99.f,
-                    //                  m_temperature, -99.f, -99.f);
-                }
-
+                m_lastUpdate = now;
                 refreshDataFinished(true);
             }
 /*
@@ -758,44 +758,14 @@ bool DeviceRopot::areValuesValid_history(const int soilMoisture, const int soilC
 bool DeviceRopot::addDatabaseRecord_history(const int64_t timestamp,
                                             const int soilMoisture, const int soilConductivity)
 {
-    bool status = false;
-
     if (areValuesValid_history(soilMoisture, soilConductivity))
     {
-        if (m_dbInternal || m_dbExternal)
-        {
-            // SQL date format YYYY-MM-DD HH:MM:SS
-            // We only save one record every 60m
-
-            QDateTime tmcd = QDateTime::fromSecsSinceEpoch(timestamp);
-
-            QSqlQuery addData;
-            addData.prepare("REPLACE INTO plantData (deviceAddr, timestamp_rounded, timestamp, soilMoisture, soilConductivity)"
-                            " VALUES (:deviceAddr, :timestamp_rounded, :timestamp, :hygro, :condu)");
-            addData.bindValue(":deviceAddr", getAddress());
-            addData.bindValue(":timestamp_rounded", tmcd.toString("yyyy-MM-dd hh:00:00"));
-            addData.bindValue(":timestamp", tmcd.toString("yyyy-MM-dd hh:mm:ss"));
-            addData.bindValue(":hygro", soilMoisture);
-            addData.bindValue(":condu", soilConductivity);
-            status = addData.exec();
-
-            if (status)
-            {
-                m_lastUpdateDatabase = tmcd;
-            }
-            else
-            {
-                qWarning() << "> DeviceRopot addData.exec() ERROR"
-                           << addData.lastError().type() << ":" << addData.lastError().text();
-            }
-        }
-    }
-    else
-    {
-        qWarning() << "DeviceRopot values are INVALID";
+        addChartValue("moisture", QDateTime::fromSecsSinceEpoch(timestamp), soilMoisture);
+        addChartValue("conductivity", QDateTime::fromSecsSinceEpoch(timestamp), soilConductivity);
+        return true;
     }
 
-    return status;
+    return false;
 }
 
 /* ************************************************************************** */

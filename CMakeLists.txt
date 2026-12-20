@@ -81,6 +81,7 @@ set(SOURCES
     src/main.cpp
     src/SettingsManager.cpp src/SettingsManager.h
     src/DatabaseManager.cpp src/DatabaseManager.h
+    src/ChartData.cpp src/ChartData.h
     src/PermissionManager.cpp src/PermissionManager.h
     src/NotificationManager.cpp src/NotificationManager.h
     src/MqttManager.cpp src/MqttManager.h
@@ -225,14 +226,11 @@ qt_add_qml_module(${CMAKE_PROJECT_NAME}
         qml/charts/AirQualityIndicator.qml
         qml/charts/ChartEnvironmentalVoc.qml
         qml/charts/ChartHistory.qml
-        qml/charts/ChartPlantDataAio.qml
-        qml/charts/ChartScaleDataAio.qml
-        qml/charts/ChartProbeDataAio.qml
-        qml/charts/ChartProbeRealTime.qml
-        qml/charts/ChartBatteryRealTime.qml
-        qml/charts/ChartBatteryHistory.qml
-        qml/charts/ChartThermometerMinMax.qml
-        qml/charts/ChartThermometerMinMaxBar.qml
+        qml/charts/DeviceChart.qml
+        qml/charts/ChartIntervalSelector.qml
+        qml/charts/ChartIndicator.qml
+        qml/charts/ChartMinMax.qml
+        qml/charts/ChartMinMaxBar.qml
         qml/charts/IndicatorsCompact.qml
         qml/charts/IndicatorsSolid.qml
 
@@ -249,7 +247,6 @@ qt_add_qml_module(${CMAKE_PROJECT_NAME}
         qml/components/ItemNoBluetooth.qml
         qml/components/ItemNoPermissions.qml
         qml/components/ItemNoData.qml
-        qml/components/ItemSamplingCaption.qml
         qml/components/ItemNoDevice.qml
         qml/components/ItemNoDeviceNearby.qml
         qml/components/ItemNoGateway.qml

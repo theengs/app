@@ -43,7 +43,7 @@ Item {
         // Has data? always display them
         if (currentDevice.isDataToday()) {
             //var hasHygro = (currentDevice.soilMoisture > 0 || currentDevice.soilConductivity > 0) ||
-            //               (currentDevice.hasDataNamed("soilMoisture") || currentDevice.hasDataNamed("soilConductivity"))
+            //               (currentDevice.hasDataNamed("moisture") || currentDevice.hasDataNamed("conductivity"))
 
             soil_moisture.visible = currentDevice.hasSoilMoistureSensor
             soil_conductivity.visible = currentDevice.hasSoilConductivitySensor

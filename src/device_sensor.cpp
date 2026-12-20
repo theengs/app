@@ -28,6 +28,12 @@
 #include <QSqlError>
 
 #include <QDateTime>
+#include <QGuiApplication>
+#include <QSet>
+#include <QPointF>
+
+#include <algorithm>
+#include <type_traits>
 #include <QTimer>
 #include <QDebug>
 
@@ -42,6 +48,8 @@ DeviceSensor::DeviceSensor(const QString &deviceAddr, const QString &deviceName,
 
     // Configure update timer (only started on desktop)
     connect(&m_updateTimer, &QTimer::timeout, this, &DeviceSensor::refreshStart);
+
+    initChartData();
 }
 
 DeviceSensor::DeviceSensor(const QBluetoothDeviceInfo &d, QObject *parent) :
@@ -53,6 +61,8 @@ DeviceSensor::DeviceSensor(const QBluetoothDeviceInfo &d, QObject *parent) :
 
     // Configure update timer (only started on desktop)
     connect(&m_updateTimer, &QTimer::timeout, this, &DeviceSensor::refreshStart);
+
+    initChartData();
 }
 
 DeviceSensor::~DeviceSensor()
@@ -405,69 +415,6 @@ bool DeviceSensor::setSqlPlantLimits()
 }
 
 /* ************************************************************************** */
-
-bool DeviceSensor::getSqlPlantData(int minutes)
-{
-    //qDebug() << "DeviceSensor::getSqlPlantData(" << m_deviceAddress << ")";
-    bool status = false;
-
-    QSqlQuery cachedData;
-    if (m_dbInternal) // sqlite
-    {
-        cachedData.prepare("SELECT timestamp, soilMoisture, soilConductivity, soilTemperature, soilPH, temperature, humidity, luminosity, watertank " \
-                           "FROM plantData " \
-                           "WHERE deviceAddr = :deviceAddr AND timestamp >= datetime('now', 'localtime', '-" + QString::number(minutes) + " minutes') " \
-                           "ORDER BY timestamp DESC " \
-                           "LIMIT 1;");
-    }
-    else if (m_dbExternal) // mysql
-    {
-        cachedData.prepare("SELECT DATE_FORMAT(timestamp, '%Y-%m-%e %H:%i:%s'), soilMoisture, soilConductivity, soilTemperature, soilPH, temperature, humidity, luminosity, watertank " \
-                           "FROM plantData " \
-                           "WHERE deviceAddr = :deviceAddr AND timestamp >= TIMESTAMPADD(MINUTE,-" + QString::number(minutes) + ",NOW()) " \
-                           "ORDER BY timestamp DESC " \
-                           "LIMIT 1;");
-    }
-    cachedData.bindValue(":deviceAddr", getAddress());
-
-    if (cachedData.exec() == false)
-    {
-        qWarning() << "> cachedData.exec(plant) ERROR"
-                   << cachedData.lastError().type() << ":" << cachedData.lastError().text();
-    }
-
-    while (cachedData.next())
-    {
-        m_soilMoisture = cachedData.value(1).toInt();
-        m_soilConductivity = cachedData.value(2).toInt();
-        m_soilTemperature = cachedData.value(3).toFloat();
-        m_soilPH = cachedData.value(4).toFloat();
-        m_temperature = cachedData.value(5).toFloat();
-        m_humidity = cachedData.value(6).toFloat();
-        m_luminosityLux = cachedData.value(7).toInt();
-        m_watertank_level = cachedData.value(8).toFloat();
-
-        QString datetime = cachedData.value(0).toString();
-        m_lastUpdateDatabase = m_lastUpdate = QDateTime::fromString(datetime, "yyyy-MM-dd hh:mm:ss");
-/*
-        qDebug() << ">> timestamp" << m_lastUpdate;
-        qDebug() << "- m_soilMoisture:" << m_soilMoisture;
-        qDebug() << "- m_soilConductivity:" << m_soilConductivity;
-        qDebug() << "- m_soilTemperature:" << m_soilTemperature;
-        qDebug() << "- m_soilPH:" << m_soilPH;
-        qDebug() << "- m_temperature:" << m_temperature;
-        qDebug() << "- m_humidity:" << m_humidity;
-        qDebug() << "- m_luminosityLux:" << m_luminosityLux;
-        qDebug() << "- m_watertank_level:" << m_watertank_level;
-*/
-        status = true;
-    }
-
-    refreshDataFinished(status, true);
-    return status;
-}
-
-/* ************************************************************************** */
 /* ************************************************************************** */
 
 bool DeviceSensor::getSqlThermoBias()
@@ -599,59 +546,6 @@ bool DeviceSensor::setSqlThermoLimits()
 }
 
 /* ************************************************************************** */
-
-bool DeviceSensor::getSqlThermoData(int minutes)
-{
-    //qDebug() << "DeviceSensor::getSqlThermoData(" << m_deviceAddress << ")";
-    bool status = false;
-
-    QSqlQuery cachedData;
-    if (m_dbInternal) // sqlite
-    {
-        cachedData.prepare("SELECT timestamp, temperature, humidity, pressure " \
-                           "FROM thermoData " \
-                           "WHERE deviceAddr = :deviceAddr AND timestamp >= datetime('now', 'localtime', '-" + QString::number(minutes) + " minutes') " \
-                           "ORDER BY timestamp DESC " \
-                           "LIMIT 1;");
-    }
-    else if (m_dbExternal) // mysql
-    {
-        cachedData.prepare("SELECT DATE_FORMAT(timestamp, '%Y-%m-%e %H:%i:%s'), temperature, humidity, pressure " \
-                           "FROM thermoData " \
-                           "WHERE deviceAddr = :deviceAddr AND timestamp >= TIMESTAMPADD(MINUTE,-" + QString::number(minutes) + ",NOW()) " \
-                           "ORDER BY timestamp DESC " \
-                           "LIMIT 1;");
-    }
-    cachedData.bindValue(":deviceAddr", getAddress());
-
-    if (cachedData.exec() == false)
-    {
-        qWarning() << "> cachedData.exec(thermo) ERROR"
-                   << cachedData.lastError().type() << ":" << cachedData.lastError().text();
-    }
-
-    while (cachedData.next())
-    {
-        m_temperature = cachedData.value(1).toFloat();
-        m_humidity = cachedData.value(2).toFloat();
-        m_pressure = cachedData.value(3).toFloat();
-
-        QString datetime = cachedData.value(0).toString();
-        m_lastUpdateDatabase = m_lastUpdate = QDateTime::fromString(datetime, "yyyy-MM-dd hh:mm:ss");
-/*
-        qDebug() << ">> timestamp" << m_lastUpdate;
-        qDebug() << "- m_temperature:" << m_temperature;
-        qDebug() << "- m_humidity:" << m_humidity;
-        qDebug() << "- m_pressure:" << m_pressure;
-*/
-        status = true;
-    }
-
-    refreshDataFinished(status, true);
-    return status;
-}
-
-/* ************************************************************************** */
 /* ************************************************************************** */
 
 bool DeviceSensor::getSqlSensorBias()
@@ -709,101 +603,6 @@ bool DeviceSensor::setSqlSensorLimits()
 }
 
 /* ************************************************************************** */
-
-bool DeviceSensor::getSqlSensorData(int minutes)
-{
-    //qDebug() << "DeviceSensor::getSqlSensorData(" << m_deviceAddress << ")";
-    bool status = false;
-
-    QSqlQuery cachedData;
-    if (m_dbInternal) // sqlite
-    {
-        cachedData.prepare("SELECT timestamp," \
-                             "temperature, humidity, pressure, luminosity, uv, sound, water, windDirection, windSpeed," \
-                             "pm1, pm25, pm10, o2, o3, co, co2, no2, so2, voc, hcho, radioactivity " \
-                           "FROM sensorData " \
-                           "WHERE deviceAddr = :deviceAddr AND timestamp >= datetime('now', 'localtime', '-" + QString::number(minutes) + " minutes')" \
-                           "ORDER BY timestamp DESC " \
-                           "LIMIT 1;");
-    }
-    else if (m_dbExternal) // mysql
-    {
-        cachedData.prepare("SELECT DATE_FORMAT(timestamp, '%Y-%m-%e %H:%i:%s')," \
-                             "temperature, humidity, pressure, luminosity, uv, sound, water, windDirection, windSpeed," \
-                             "pm1, pm25, pm10, o2, o3, co, co2, no2, so2, voc, hcho, radioactivity " \
-                           "FROM sensorData " \
-                           "WHERE deviceAddr = :deviceAddr AND timestamp >= TIMESTAMPADD(MINUTE,-" + QString::number(minutes) + ",NOW()) " \
-                           "ORDER BY timestamp DESC " \
-                           "LIMIT 1;");
-    }
-    cachedData.bindValue(":deviceAddr", getAddress());
-
-    if (cachedData.exec() == false)
-    {
-        qWarning() << "> cachedData.exec(sensor) ERROR"
-                   << cachedData.lastError().type() << ":" << cachedData.lastError().text();
-    }
-
-    while (cachedData.next())
-    {
-        // hygrometer data
-        m_temperature = cachedData.value(1).toFloat();
-        m_humidity = cachedData.value(2).toFloat();
-        // environmental data
-        m_pressure = cachedData.value(3).toFloat();
-        m_luminosityLux = cachedData.value(4).toInt();
-        m_uv = cachedData.value(5).toFloat();
-        m_sound_level = cachedData.value(6).toFloat();
-        m_water_level = cachedData.value(7).toFloat();
-        m_windDirection = cachedData.value(8).toFloat();
-        m_windSpeed = cachedData.value(9).toFloat();
-        m_pm_1 = cachedData.value(10).toFloat();
-        m_pm_25 = cachedData.value(11).toFloat();
-        m_pm_10 = cachedData.value(12).toFloat();
-        m_o2 = cachedData.value(13).toFloat();
-        m_o3 = cachedData.value(14).toFloat();
-        m_co = cachedData.value(15).toFloat();
-        m_co2 = cachedData.value(16).toFloat();
-        m_no2 = cachedData.value(17).toFloat();
-        m_so2 = cachedData.value(18).toFloat();
-        m_voc = cachedData.value(19).toFloat();
-        m_hcho = cachedData.value(20).toFloat();
-        m_radioactivity = m_rh = m_rm = m_rs = cachedData.value(21).toFloat();
-
-        QString datetime = cachedData.value(0).toString();
-        m_lastUpdateDatabase = m_lastUpdate = QDateTime::fromString(datetime, "yyyy-MM-dd hh:mm:ss");
-/*
-        qDebug() << ">> timestamp" << m_lastUpdate;
-        qDebug() << "- m_temperature:" << m_temperature;
-        qDebug() << "- m_humidity:" << m_humidity;
-        qDebug() << "- m_pressure:" << m_pressure;
-        qDebug() << "- m_luminosityLux:" << m_luminosityLux;
-        qDebug() << "- m_uv:" << m_uv;
-        qDebug() << "- m_water_level:" << m_water_level;
-        qDebug() << "- m_sound_level:" << m_sound_level;
-        qDebug() << "- m_wind_direction:" << m_wind_direction;
-        qDebug() << "- m_wind_speed:" << m_wind_speed;
-        qDebug() << "- m_pm_1:" << m_pm_1;
-        qDebug() << "- m_pm_25:" << m_pm_25;
-        qDebug() << "- m_pm_10:" << m_pm_10;
-        qDebug() << "- m_o2:" << m_o2;
-        qDebug() << "- m_o3:" << m_o3;
-        qDebug() << "- m_co:" << m_co;
-        qDebug() << "- m_co2:" << m_co2;
-        qDebug() << "- m_no2:" << m_no2;
-        qDebug() << "- m_so2:" << m_so2;
-        qDebug() << "- m_voc:" << m_voc;
-        qDebug() << "- m_hcho:" << m_hcho;
-        qDebug() << "- m_radioactivity:" << m_radioactivity;
-*/
-        status = true;
-    }
-
-    refreshDataFinished(status, true);
-    return status;
-}
-
-/* ************************************************************************** */
 /* ************************************************************************** */
 
 void DeviceSensor::checkDataAvailability()
@@ -835,257 +634,779 @@ void DeviceSensor::checkDataAvailability()
         }
     }
 
-    // history
-    if (0)
-    {
-        QString tableName;
-        bool status = false;
-
-        if (isPlantSensor())
-        {
-            // If we have immediate data (<12h old)
-            if (m_soilMoisture > 0 || m_soilConductivity > 0 || m_soilTemperature > 0.f ||
-                m_temperature > -20.f || m_humidity > 0.f || m_luminosityLux > 0)
-                status = true;
-
-            tableName = "plantData";
-        }
-        else if (isThermometer())
-        {
-            // If we have immediate data (<12h old)
-            if (m_temperature > -20.f || m_humidity > 0.f || m_pressure > 0.f)
-                status = true;
-
-            tableName = "thermoData";
-        }
-        else if (isEnvironmentalSensor())
-        {
-            // If we have immediate data (<12h old)
-            if (m_temperature > -20.f || m_humidity > 0.f || m_luminosityLux > 0 ||
-                m_pm_10 > 0.f || m_co2 > 0.f || m_voc > 0.f || m_rm > 0.f)
-                status = true;
-
-            tableName = "sensorData";
-        }
-
-        // Otherwise, check if we have stored data
-        if (m_dbInternal || m_dbExternal)
-        {
-            QSqlQuery hasData;
-            hasData.prepare("SELECT COUNT(*) FROM " + tableName + " WHERE deviceAddr = :deviceAddr;");
-            hasData.bindValue(":deviceAddr", getAddress());
-
-            if (hasData.exec() == false)
-            {
-                qWarning() << "> hasData.exec(1) ERROR" << hasData.lastError().type() << ":" << hasData.lastError().text();
-                qWarning() << "> hasData.exec(1) >" << hasData.lastQuery();
-            }
-
-            while (hasData.next())
-            {
-                if (hasData.value(0).toInt() > 0) // data count
-                    status = true;
-            }
-        }
-
-        if (status != m_hasDataHistory)
-        {
-            m_hasDataHistory = status;
-            somethingchanged = true;
-        }
-    }
-
     if (somethingchanged) Q_EMIT dataAvailableUpdated();
 }
 
-bool DeviceSensor::hasDataNamed(const QString &dataName, int days) const
+/* ************************************************************************** */
+/* ************************************************************************** */
+
+void DeviceSensor::setRtWindow(const int w)
 {
-    if (dataName.isEmpty()) return false;
-    Q_UNUSED(days)
-
-    QString tableName;
-
-    if (isPlantSensor())
+    if (m_realtime_window != w && w > 0)
     {
-        // If we have immediate data (<12h old)
-        if (dataName == "soilMoisture" && m_soilMoisture > 0)
-            return true;
-        else if (dataName == "soilConductivity" && m_soilConductivity > 0)
-            return true;
-        else if (dataName == "soilTemperature" && m_soilTemperature > 0.f)
-            return true;
-        else if (dataName == "soilPH" && m_soilPH > 0.f)
-            return true;
-        else if (dataName == "temperature" && m_temperature > -20.f)
-            return true;
-        else if (dataName == "humidity" && m_humidity > 0.f)
-            return true;
-        else if (dataName == "luminosityLux" && m_luminosityLux > 0)
-            return true;
-        else if (dataName == "luminosityMmol" && m_luminosityMmol > 0)
-            return true;
-
-        tableName = "plantData";
+        m_realtime_window = w;
+        Q_EMIT rtWindowUpdated();
     }
-    else if (isThermometer())
-    {
-        // If we have immediate data (<12h old)
-        if (dataName == "temperature" && m_temperature > -20.f)
-            return true;
-        else if (dataName == "humidity" && m_humidity > 0.f)
-            return true;
-        else if (dataName == "pressure" && m_pressure > 0)
-            return true;
+}
 
-        tableName = "thermoData";
-    }
-    else if (isEnvironmentalSensor())
-    {
-        // If we have immediate data (<12h old)
-        if (dataName == "temperature" && m_temperature > -20.f)
-            return true;
-        else if (dataName == "humidity" && m_humidity > 0)
-            return true;
+void DeviceSensor::addRealtimeValue(const QString &key, const QDateTime &timestamp, const float value)
+{
+    QList <std::pair<QDateTime, float>> &samples = m_rt[key];
 
-        tableName = "sensorData";
+    // The buffer must cover the longest realtime window (60 minutes), whatever the
+    // sample rate (some devices advertise every second), so it is bounded by age
+    const QDateTime oldest = timestamp.addSecs(-60 * 60);
+    while (samples.size() > 1 && samples.at(1).first <= oldest) { samples.pop_front(); }
+
+    // A steady value only needs the two ends of its segment
+    const int n = samples.size();
+    if (n >= 2 && samples.at(n-1).second == value && samples.at(n-2).second == value)
+    {
+        samples[n-1].first = timestamp;
     }
     else
     {
+        samples.push_back(std::make_pair(timestamp, value));
+    }
+
+    while (samples.size() > 7200) { samples.pop_front(); } // sanetize
+
+    // and the chart data saved in the database
+    addChartValue(key, timestamp, value);
+}
+
+void DeviceSensor::clearRealtimeValues()
+{
+    m_rt.clear();
+    Q_EMIT rtGraphCleaned();
+}
+
+/* ************************************************************************** */
+
+/* ************************************************************************** */
+
+void DeviceSensor::initChartData()
+{
+    // a device that stops sending would keep its last slot in memory, write it when it ends
+    m_chartFlushTimer.setSingleShot(true);
+    connect(&m_chartFlushTimer, &QTimer::timeout, this, [this]() { flushChartSlots(); });
+
+    // the app can be stopped while in the background, write the slots being filled
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive) flushChartSlots(true);
+    });
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this]() { flushChartSlots(true); });
+}
+
+/*!
+ * \brief Write one slot. With 'merge', the readings already saved for that slot are kept.
+ */
+void DeviceSensor::writeChartSlot(const QString &key, const int resolution, const qint64 start,
+                                  const ChartSlot &slot, const bool merge)
+{
+    if (!(m_dbInternal || m_dbExternal) || slot.count <= 0) return;
+
+    ChartSlot s = slot;
+    if (merge)
+    {
+        const QList<ChartRow> saved = readChartRows(getAddress(), {key}, start, resolution, false);
+        for (const ChartRow &r: saved)
+        {
+            if (r.resolution == resolution && r.slotStart == start) s.merge(r.slot);
+        }
+    }
+
+    QHash<ChartSlotKey, ChartSlot> rows;
+    rows.insert(ChartSlotKey { getAddress(), key, resolution, start }, s);
+    ChartSlot::write(rows);
+}
+
+void DeviceSensor::addChartValue(const QString &key, const QDateTime &timestamp, const float value)
+{
+    if (!ChartSlot::isValid(key, value) || !timestamp.isValid()) return;
+
+    // the last time data was saved, connected sensors are read again after an interval
+    if (!m_lastUpdateDatabase.isValid() || timestamp > m_lastUpdateDatabase) m_lastUpdateDatabase = timestamp;
+
+    const int resolution = getChartResolution();
+    const qint64 t = timestamp.toSecsSinceEpoch();
+    const qint64 start = t - (t % resolution);
+
+    auto it = m_chartSlots.find(key);
+    if (it != m_chartSlots.end() && it->slot.count > 0)
+    {
+        if (start < it->start)
+        {
+            // an older reading (history sync): merged in the slot already saved
+            ChartSlot s;
+            s.add(value, t);
+            writeChartSlot(key, resolution, start, s, true);
+            return;
+        }
+        if (start > it->start)
+        {
+            // the slot being filled has ended
+            writeChartSlot(key, resolution, it->start, it->slot, false);
+            m_chartSlots.erase(it);
+            it = m_chartSlots.end();
+        }
+    }
+
+    if (it == m_chartSlots.end())
+    {
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        if (start + resolution <= now)
+        {
+            // an older reading, and no slot being filled
+            ChartSlot s;
+            s.add(value, t);
+            writeChartSlot(key, resolution, start, s, true);
+            return;
+        }
+
+        // a new slot, it may have been saved already (the app was stopped during this slot)
+        OpenSlot o;
+        o.start = start;
+        const QList<ChartRow> saved = readChartRows(getAddress(), {key}, start, resolution, false);
+        for (const ChartRow &r: saved)
+        {
+            if (r.resolution == resolution && r.slotStart == start) o.slot.merge(r.slot);
+        }
+        it = m_chartSlots.insert(key, o);
+
+        // written a few seconds after its end, if no reading comes to end it before
+        const qint64 msecs = (start + resolution - now + 5) * 1000;
+        if (!m_chartFlushTimer.isActive() || m_chartFlushTimer.remainingTime() > msecs)
+            m_chartFlushTimer.start(static_cast<int>(msecs));
+    }
+
+    it->slot.add(value, t);
+}
+
+void DeviceSensor::addChartEvent(const QString &key, const QDateTime &timestamp, const float value)
+{
+    if (!ChartSlot::isValid(key, value) || !timestamp.isValid()) return;
+    if (!m_lastUpdateDatabase.isValid() || timestamp > m_lastUpdateDatabase) m_lastUpdateDatabase = timestamp;
+
+    // the same event (same value) is sent repeatedly for a while, it is only saved once
+    const qint64 t = timestamp.toSecsSinceEpoch();
+    const auto last = m_chartLastEvents.constFind(key);
+    if (last != m_chartLastEvents.constEnd() && last->second == value && t - last->first < 60) return;
+    m_chartLastEvents.insert(key, std::make_pair(t, value));
+
+    ChartSlot s;
+    s.add(value, t);
+    writeChartSlot(key, 0, t, s, false);
+}
+
+void DeviceSensor::flushChartSlots(const bool all)
+{
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const int resolution = getChartResolution();
+    qint64 next = -1;
+
+    for (auto it = m_chartSlots.begin(); it != m_chartSlots.end(); )
+    {
+        const bool ended = (it->start + resolution <= now);
+        if (ended || all) writeChartSlot(it.key(), resolution, it->start, it->slot, false);
+
+        if (ended)
+        {
+            it = m_chartSlots.erase(it);
+        }
+        else
+        {
+            if (next < 0 || it->start + resolution < next) next = it->start + resolution;
+            ++it;
+        }
+    }
+
+    if (next > 0) m_chartFlushTimer.start(static_cast<int>((next - now + 5) * 1000));
+}
+
+/* ************************************************************************** */
+
+/* ************************************************************************** */
+
+/*!
+ * \brief Load the last saved value of each data key, if not older than 'minutes'.
+ */
+bool DeviceSensor::getSqlLastValues(int minutes)
+{
+    if (!(m_dbInternal || m_dbExternal)) return false;
+
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+
+    QSqlQuery cachedData;
+    cachedData.prepare("SELECT dataKey, valueLast, slotStart, resolution " \
+                       "FROM chartData " \
+                       "WHERE deviceAddr = :deviceAddr AND slotStart >= :from " \
+                       "ORDER BY slotStart DESC;");
+    cachedData.bindValue(":deviceAddr", getAddress());
+    cachedData.bindValue(":from", now - minutes * 60LL - 3600);
+
+    if (cachedData.exec() == false)
+    {
+        qWarning() << "> cachedData.exec() ERROR"
+                   << cachedData.lastError().type() << ":" << cachedData.lastError().text();
         return false;
     }
 
-    // Otherwise, check if we have stored data
-    if (m_dbInternal || m_dbExternal)
+    QSet <QString> done;
+    QDateTime last;
+    while (cachedData.next())
     {
-        QSqlQuery hasData;
-        hasData.prepare("SELECT COUNT(" + dataName + ") " \
-                        "FROM " + tableName + " " \
-                        "WHERE deviceAddr = :deviceAddr AND " + dataName + " > 0;");
-        hasData.bindValue(":deviceAddr", getAddress());
+        const QString key = cachedData.value(0).toString();
+        if (done.contains(key)) continue;
+        done.insert(key);
 
-        if (hasData.exec() == false)
-        {
-            qWarning() << "> hasData.exec(2) ERROR" << hasData.lastError().type() << ":" << hasData.lastError().text();
-            qWarning() << "> hasData.exec(2) >" << hasData.lastQuery();
-        }
+        // a slot ends after its last reading, the time of the reading isn't saved
+        const qint64 end = std::min(cachedData.value(2).toLongLong() + cachedData.value(3).toInt(), now);
+        if (end < now - minutes * 60LL) continue;
 
-        while (hasData.next())
-        {
-            if (hasData.value(0).toInt() > 0) // data count
-                return true;
-        }
+        setLastValue(key, cachedData.value(1).toFloat());
+
+        const QDateTime t = QDateTime::fromSecsSinceEpoch(end);
+        if (!last.isValid() || t > last) last = t;
     }
 
-    return false;
+    const bool status = last.isValid();
+    if (status) m_lastUpdateDatabase = m_lastUpdate = last;
+
+    refreshDataFinished(status, true);
+    return status;
 }
 
-int DeviceSensor::countDataNamed(const QString &dataName, int days) const
+/*!
+ * \brief The member holding the current value of a data key.
+ */
+void DeviceSensor::setLastValue(const QString &key, const float v)
 {
-    if (dataName.isEmpty()) return false;
+    if (key == "moisture") m_soilMoisture = static_cast<int>(v);
+    else if (key == "conductivity") m_soilConductivity = static_cast<int>(v);
+    else if (key == "soil_temperature") m_soilTemperature = v;
+    else if (key == "ph") m_soilPH = v;
+    else if (key == "water_tank") m_watertank_level = v;
+    else if (key == "temperature") m_temperature = v;
+    else if (key == "humidity") m_humidity = v;
+    else if (key == "pressure") m_pressure = v;
+    else if (key == "illuminance") m_luminosityLux = static_cast<int>(v);
+    else if (key == "uv_index") m_uv = v;
+    else if (key == "sound_pressure") m_sound_level = v;
+    else if (key == "water_level") m_water_level = v;
+    else if (key == "wind_direction") m_windDirection = v;
+    else if (key == "wind_speed") m_windSpeed = v;
+    else if (key == "pm1") m_pm_1 = v;
+    else if (key == "pm25") m_pm_25 = v;
+    else if (key == "pm10") m_pm_10 = v;
+    else if (key == "oxygen") m_o2 = v;
+    else if (key == "ozone") m_o3 = v;
+    else if (key == "carbon_monoxide") m_co = v;
+    else if (key == "carbon_dioxide") m_co2 = v;
+    else if (key == "nitrogen_dioxide") m_no2 = v;
+    else if (key == "sulphur_dioxide") m_so2 = v;
+    else if (key == "volatile_organic_compounds") m_voc = v;
+    else if (key == "formaldehyde") m_hcho = v;
+    else if (key == "radioactivity") m_radioactivity = m_rh = m_rm = m_rs = v;
+}
 
-    // Count stored data
-    if (m_dbInternal || m_dbExternal)
+/*!
+ * \brief Number of slots of a data key (any key if empty), saved or being filled, during the last 'days' days (all if <= 0).
+ */
+int DeviceSensor::countChartData(const QString &key, int days) const
+{
+    // the slot being filled is not saved yet
+    int count = 0;
+    for (auto it = m_chartSlots.constBegin(); it != m_chartSlots.constEnd(); ++it)
     {
-        QString tableName = "plantData";
-        if (isThermometer()) tableName = "thermoData";
-        if (isEnvironmentalSensor()) tableName = "sensorData";
-
-        QSqlQuery dataCount;
-        if (m_dbInternal) // sqlite
-        {
-            dataCount.prepare("SELECT COUNT(" + dataName + ")" \
-                              "FROM " + tableName + " " \
-                              "WHERE deviceAddr = :deviceAddr " \
-                                "AND " + dataName + " > -20 AND timestamp >= datetime('now','-" + QString::number(days) + " day');");
-        }
-        else if (m_dbExternal) // mysql
-        {
-            dataCount.prepare("SELECT COUNT(" + dataName + ")" \
-                              "FROM " + tableName + " " \
-                              "WHERE deviceAddr = :deviceAddr " \
-                                "AND " + dataName + " > -20 AND timestamp >= DATE_SUB(NOW(), INTERVAL " + QString::number(days) + " DAY);");
-        }
-        dataCount.bindValue(":deviceAddr", getAddress());
-
-        if (dataCount.exec() == false)
-        {
-            qWarning() << "> dataCount.exec() ERROR"
-                       << dataCount.lastError().type() << ":" << dataCount.lastError().text();
-        }
-
-        while (dataCount.next())
-        {
-            return dataCount.value(0).toInt();
-        }
-    }
-    else
-    {
-        // No database, but maybe today?
-        if (m_soilMoisture > 0 || m_soilConductivity > 0 || m_soilTemperature > 0 ||
-            m_temperature > -20.f || m_humidity > 0 || m_luminosityLux > 0)
-        return 1;
+        if (key.isEmpty() || it.key() == key) count++;
     }
 
-    return 0;
+    if (!(m_dbInternal || m_dbExternal)) return count;
+
+    // (the short term slots and their hourly rollup are both counted)
+    QSqlQuery query;
+    query.prepare("SELECT COUNT(*) FROM chartData " \
+                  "WHERE deviceAddr = :deviceAddr " + QString(key.isEmpty() ? "" : "AND dataKey = :dataKey ") +
+                  "AND slotStart >= :from;");
+    query.bindValue(":deviceAddr", getAddress());
+    if (!key.isEmpty()) query.bindValue(":dataKey", key);
+    query.bindValue(":from", (days > 0) ? QDateTime::currentSecsSinceEpoch() - days * 86400LL : 0);
+
+    if (query.exec() && query.next()) count += query.value(0).toInt();
+    return count;
 }
 
 bool DeviceSensor::hasData() const
 {
-    QString tableName;
-
+    // immediate data (<12h old)
     if (isPlantSensor())
     {
-        // If we have immediate data (<12h old)
         if (m_soilMoisture > 0 || m_soilConductivity > 0 || m_soilTemperature > 0 ||
             m_temperature > -20.f || m_humidity > 0 || m_luminosityLux > 0)
             return true;
-
-        tableName = "plantData";
     }
     else if (isThermometer())
     {
-        // If we have immediate data (<12h old)
         if (m_temperature > -20.f || m_humidity > 0 || m_pressure > 0)
             return true;
-
-        tableName = "thermoData";
     }
     else if (isEnvironmentalSensor())
     {
-        // If we have immediate data (<12h old)
         if (m_temperature > -20.f || m_humidity > 0 || m_luminosityLux > 0 ||
             m_pm_10 > 0 || m_co2 > 0 || m_voc > 0 || m_hcho > 0 || m_rm > 0)
             return true;
-
-        tableName = "sensorData";
     }
     else
     {
         return false;
     }
 
-    // Otherwise, check if we have stored data
+    // saved data
+    return (countChartData(QString(), 0) > 0);
+}
+
+bool DeviceSensor::hasDataNamed(const QString &key, int days) const
+{
+    if (key.isEmpty()) return false;
+    return (countChartData(key, days) > 0);
+}
+
+int DeviceSensor::countDataNamed(const QString &key, int days) const
+{
+    if (key.isEmpty()) return 0;
+    return countChartData(key, days);
+}
+
+/* ************************************************************************** */
+
+/*!
+ * \brief Hourly means of the plant sensor data, for the last 24 hours (the current hour included).
+ */
+void DeviceSensor::updateChartData_history_day()
+{
+    const int maxHours = 24;
+    const QStringList keys = {"moisture", "conductivity", "soil_temperature", "temperature", "humidity", "illuminance"};
+
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    const qint64 currentHour = now - (now % 3600);
+    const qint64 from = currentHour - (maxHours - 1) * 3600LL;
+
+    QHash <qint64, QHash<QString, ChartSlot>> hours;
     if (m_dbInternal || m_dbExternal)
     {
-        QSqlQuery hasData;
-        hasData.prepare("SELECT COUNT(*) FROM " + tableName + " WHERE deviceAddr = :deviceAddr;");
-        hasData.bindValue(":deviceAddr", getAddress());
-
-        if (hasData.exec() == false)
+        for (const ChartRow &r: readChartRows(getAddress(), keys, from, getChartResolution(), true))
         {
-            qWarning() << "> hasData.exec(3) ERROR" << hasData.lastError().type() << ":" << hasData.lastError().text();
-            qWarning() << "> hasData.exec(3) >" << hasData.lastQuery();
+            hours[r.slotStart - (r.slotStart % 3600)][r.dataKey].merge(r.slot);
+        }
+    }
+    for (auto it = m_chartSlots.constBegin(); it != m_chartSlots.constEnd(); ++it)
+    {
+        if (keys.contains(it.key())) hours[currentHour][it.key()].merge(it->slot);
+    }
+
+    qDeleteAll(m_chartData_history_day);
+    m_chartData_history_day.clear();
+
+    for (int i = 0; i < maxHours; i++)
+    {
+        const qint64 h = from + i * 3600LL;
+        const QHash<QString, ChartSlot> d = hours.value(h);
+        auto mean = [&d](const QString &k) { return d.contains(k) ? d.value(k).mean() : -99.f; };
+
+        m_chartData_history_day.push_back(new ChartDataHistory(QDateTime::fromSecsSinceEpoch(h),
+                                                               mean("moisture"), mean("conductivity"), mean("soil_temperature"),
+                                                               mean("temperature"), mean("humidity"), mean("illuminance"),
+                                                               this));
+    }
+
+    Q_EMIT chartDataHistoryDaysUpdated();
+}
+
+/*!
+ * \brief Daily means (and maximum temperature and light) of the plant sensor data, for the last maxDays days.
+ */
+void DeviceSensor::updateChartData_history_month(int maxDays)
+{
+    if (maxDays <= 0) return;
+    const QStringList keys = {"moisture", "conductivity", "soil_temperature", "temperature", "humidity", "illuminance"};
+
+    const QDate today = QDate::currentDate();
+    const QDateTime from(today.addDays(-(maxDays - 1)), QTime(0, 0));
+
+    QHash <QDate, QHash<QString, ChartSlot>> days;
+    if (m_dbInternal || m_dbExternal)
+    {
+        for (const ChartRow &r: readChartRows(getAddress(), keys, from.toSecsSinceEpoch(), getChartResolution(), true))
+        {
+            days[QDateTime::fromSecsSinceEpoch(r.slotStart).date()][r.dataKey].merge(r.slot);
+        }
+    }
+    for (auto it = m_chartSlots.constBegin(); it != m_chartSlots.constEnd(); ++it)
+    {
+        if (keys.contains(it.key())) days[today][it.key()].merge(it->slot);
+    }
+
+    qDeleteAll(m_chartData_history_month);
+    m_chartData_history_month.clear();
+
+    for (int i = maxDays - 1; i >= 0; i--)
+    {
+        const QDate date = today.addDays(-i);
+        const QHash<QString, ChartSlot> d = days.value(date);
+        auto mean = [&d](const QString &k) { return d.contains(k) ? d.value(k).mean() : -99.f; };
+        auto max = [&d](const QString &k) { return d.contains(k) ? d.value(k).max : -99.f; };
+
+        m_chartData_history_month.push_back(new ChartDataHistory(QDateTime(date, QTime(12, 0)),
+                                                                 mean("moisture"), mean("conductivity"), mean("soil_temperature"),
+                                                                 mean("temperature"), mean("humidity"), mean("illuminance"),
+                                                                 max("temperature"), max("illuminance"),
+                                                                 this));
+    }
+
+    Q_EMIT chartDataHistoryMonthsUpdated();
+}
+
+/*!
+ * \brief Daily min/mean/max of the VOC, formaldehyde and CO2, for the last maxDays days.
+ */
+void DeviceSensor::updateChartData_environmentalVoc(int maxDays)
+{
+    if (maxDays <= 0) return;
+    const QStringList keys = {"volatile_organic_compounds", "formaldehyde", "carbon_dioxide"};
+
+    const QDate today = QDate::currentDate();
+    const QDateTime from(today.addDays(-(maxDays - 1)), QTime(0, 0));
+
+    QHash <QDate, QHash<QString, ChartSlot>> days;
+    if (m_dbInternal || m_dbExternal)
+    {
+        for (const ChartRow &r: readChartRows(getAddress(), keys, from.toSecsSinceEpoch(), getChartResolution(), true))
+        {
+            days[QDateTime::fromSecsSinceEpoch(r.slotStart).date()][r.dataKey].merge(r.slot);
+        }
+    }
+    for (auto it = m_chartSlots.constBegin(); it != m_chartSlots.constEnd(); ++it)
+    {
+        if (keys.contains(it.key())) days[today][it.key()].merge(it->slot);
+    }
+
+    qDeleteAll(m_chartData_env);
+    m_chartData_env.clear();
+
+    for (int i = maxDays - 1; i >= 0; i--)
+    {
+        const QDate date = today.addDays(-i);
+        const QHash<QString, ChartSlot> d = days.value(date);
+        auto get = [&d](const QString &k, int what) {
+            if (!d.contains(k)) return -99.f;
+            const ChartSlot s = d.value(k);
+            return (what == 0) ? s.min : ((what == 1) ? s.mean() : s.max);
+        };
+
+        m_chartData_env.push_back(new ChartDataVoc(QDateTime(date, QTime(12, 0)),
+                                                   get("volatile_organic_compounds", 0), get("volatile_organic_compounds", 1), get("volatile_organic_compounds", 2),
+                                                   get("formaldehyde", 0), get("formaldehyde", 1), get("formaldehyde", 2),
+                                                   get("carbon_dioxide", 0), get("carbon_dioxide", 1), get("carbon_dioxide", 2),
+                                                   this));
+    }
+
+    Q_EMIT chartDataEnvUpdated();
+}
+
+/* ************************************************************************** */
+
+static QList <QLineSeries *> chartSeries(const QVariantList &series)
+{
+    QList <QLineSeries *> lines;
+    for (const QVariant &v: series)
+    {
+        QLineSeries *s = qobject_cast<QLineSeries *>(v.value<QObject *>());
+        if (s) lines.push_back(s);
+    }
+    return lines;
+}
+
+/*!
+ * \brief Widen the data min/max (hygroMin, tempMax...) with the ranges of a chart.
+ *
+ * The plant sensor history bars are scaled with them.
+ */
+void DeviceSensor::updateMinMax(const QVariantMap &ranges)
+{
+    bool changed = false;
+    auto widen = [&changed](auto &min, auto &max, const QVariant &range) {
+        const QVariantList r = range.toList();
+        if (r.size() != 2) return;
+        using T = std::remove_reference_t<decltype(min)>;
+        const T lo = static_cast<T>(r.at(0).toFloat());
+        const T hi = static_cast<T>(r.at(1).toFloat());
+        if (lo < min) { min = lo; changed = true; }
+        if (hi > max) { max = hi; changed = true; }
+    };
+
+    for (auto it = ranges.constBegin(); it != ranges.constEnd(); ++it)
+    {
+        if (it.key() == "moisture") widen(m_soilMoistureMin, m_soilMoistureMax, it.value());
+        else if (it.key() == "conductivity") widen(m_soilConduMin, m_soilConduMax, it.value());
+        else if (it.key() == "temperature") widen(m_tempMin, m_tempMax, it.value());
+        else if (it.key() == "humidity") widen(m_humiMin, m_humiMax, it.value());
+        else if (it.key() == "illuminance") widen(m_luxMin, m_luxMax, it.value());
+    }
+
+    if (changed) Q_EMIT minmaxUpdated();
+}
+
+/*!
+ * \brief Fill the series with the live samples of the realtime window.
+ * \return The [min, max] of each series that has samples, by data key.
+ *
+ * Until the buffer covers the window, the axis only spans the time it covers (5 minutes at least).
+ */
+QVariantMap DeviceSensor::getChartData_realtime(QDateTimeAxis *axis, const QVariantList &series)
+{
+    //qDebug() << "DeviceSensor::getChartData_realtime()" << getAddress() << getName();
+    QVariantMap ranges;
+    if (!axis) return ranges;
+
+    const QList <QLineSeries *> lines = chartSeries(series);
+    const QDateTime max = QDateTime::currentDateTime();
+
+    // the oldest sample shown
+    QDateTime first = max;
+    for (QLineSeries *s: lines)
+    {
+        const auto rt = m_rt.constFind(s->name());
+        if (rt != m_rt.constEnd() && !rt->isEmpty() && rt->first().first < first) first = rt->first().first;
+    }
+    int window = first.secsTo(max) / 60;
+    if (window < 5) window = 5;
+    if (window > m_realtime_window) window = m_realtime_window;
+    const QDateTime min = max.addSecs(window * -60);
+
+    axis->setFormat("hh:mm");
+    axis->setTickCount(5);
+    axis->setMin(min);
+    axis->setMax(max);
+
+    for (QLineSeries *s: lines)
+    {
+        const QString key = s->name();
+        QList <QPointF> points;
+        float vmin = 999999.f;
+        float vmax = -999999.f;
+
+        const auto rt = m_rt.constFind(key);
+        if (rt != m_rt.constEnd())
+        {
+            const QList <std::pair<QDateTime, float>> &samples = *rt;
+            for (int i = 0; i < samples.size(); i++)
+            {
+                const auto &p = samples.at(i);
+                if (!ChartSlot::isValid(key, p.second)) continue;
+
+                qint64 timecode = p.first.toMSecsSinceEpoch();
+                if (p.first < min)
+                {
+                    // a segment that started before the window is drawn from the window edge
+                    if (i+1 >= samples.size() || samples.at(i+1).first <= min) continue;
+                    timecode = min.toMSecsSinceEpoch();
+                }
+
+                points.push_back(QPointF(timecode, p.second));
+                vmin = std::min(vmin, p.second);
+                vmax = std::max(vmax, p.second);
+            }
         }
 
-        while (hasData.next())
+        s->replace(points);
+        if (!points.isEmpty()) ranges.insert(key, QVariantList{vmin, vmax});
+    }
+
+    return ranges;
+}
+
+/*!
+ * \brief Fill the series with the saved data of the last maxDays days.
+ * \return The [min, max] of each series that has data, by data key.
+ *
+ * A day shows the short term slots (1 or 5 minutes), longer periods the hourly slots.
+ * Each slot is drawn at its middle with its mean value, events (weigh-ins) at their time.
+ * The axis shows the requested period (not only the part of it that has data),
+ * aligned so that its evenly spaced ticks fall on whole hours or days.
+ */
+QVariantMap DeviceSensor::getChartData_history(QDateTimeAxis *axis, const QVariantList &series, int maxDays)
+{
+    //qDebug() << "DeviceSensor::getChartData_history()" << getAddress() << getName() << maxDays;
+    QVariantMap ranges;
+    if (!axis || maxDays <= 0) return ranges;
+
+    const bool hourly = (maxDays > 1);
+    const QDateTime now = QDateTime::currentDateTime();
+    QDateTime axisMax;
+    if (maxDays <= 1)
+    {
+        axisMax = QDateTime(now.date(), QTime(now.time().hour(), 0)).addSecs(3600);
+        axis->setFormat("hh:mm");
+        axis->setTickCount(5); // every 6 hours
+    }
+    else
+    {
+        axisMax = QDateTime(now.date().addDays(1), QTime(0, 0));
+        const int maxIntervals = (maxDays <= 7) ? 7 : 6; // more labels would not fit
+        const int daysPerTick = (maxDays + maxIntervals - 1) / maxIntervals;
+        while (maxDays % daysPerTick) maxDays++;
+        // one label per day leaves no room for the month, show the weekday instead
+        axis->setFormat((daysPerTick == 1) ? "ddd" : "dd MMM");
+        axis->setTickCount(maxDays / daysPerTick + 1);
+    }
+    const QDateTime axisMin = axisMax.addDays(-maxDays);
+    axis->setMin(axisMin);
+    axis->setMax(axisMax);
+
+    // the series named "key|min" and "key|max" get the minimum and maximum of each slot
+    const QList <QLineSeries *> lines = chartSeries(series);
+    QStringList keys;
+    for (QLineSeries *s: lines)
+    {
+        s->clear();
+        const QString key = s->name().section('|', 0, 0);
+        if (!key.isEmpty() && !keys.contains(key)) keys << key;
+    }
+    if (keys.isEmpty() || !(m_dbInternal || m_dbExternal)) return ranges;
+
+    const QList<ChartRow> rows = readChartRows(getAddress(), keys, axisMin.toSecsSinceEpoch(),
+                                               getChartResolution(), hourly);
+
+    QHash <QString, QList<QPointF>> points;
+    for (const ChartRow &r: rows)
+    {
+        points[r.dataKey].push_back(QPointF(r.center(), r.slot.mean()));
+        points[r.dataKey + "|min"].push_back(QPointF(r.center(), r.slot.min));
+        points[r.dataKey + "|max"].push_back(QPointF(r.center(), r.slot.max));
+    }
+
+    for (QLineSeries *s: lines)
+    {
+        const QString name = s->name();
+        if (name.contains('|'))
         {
-            if (hasData.value(0).toInt() > 0) // data count
-                return true;
+            QList<QPointF> &p = points[name];
+            const auto open = m_chartSlots.constFind(name.section('|', 0, 0));
+            if (open != m_chartSlots.constEnd() && open->slot.count > 0)
+            {
+                const qint64 x = (open->start + getChartResolution() / 2) * 1000;
+                if (p.isEmpty() || x > p.last().x()) p.push_back(QPointF(x, name.endsWith("|max") ? open->slot.max : open->slot.min));
+            }
+            s->replace(p);
+            continue;
+        }
+
+        const QString key = name;
+        QList<QPointF> &p = points[key];
+
+        // the slot being filled is not saved yet
+        const auto open = m_chartSlots.constFind(key);
+        if (open != m_chartSlots.constEnd() && open->slot.count > 0)
+        {
+            const qint64 x = (open->start + getChartResolution() / 2) * 1000;
+            if (p.isEmpty() || x > p.last().x()) p.push_back(QPointF(x, open->slot.mean()));
+        }
+
+        // finish the curve with the live value
+        const auto rt = m_rt.constFind(key);
+        if (rt != m_rt.constEnd() && !rt->isEmpty())
+        {
+            const auto &last = rt->last();
+            if (last.first.secsTo(now) < 5*60 && ChartSlot::isValid(key, last.second) &&
+                (p.isEmpty() || last.first.toMSecsSinceEpoch() > p.last().x()))
+            {
+                p.push_back(QPointF(last.first.toMSecsSinceEpoch(), last.second));
+            }
+        }
+
+        s->replace(p);
+        if (p.isEmpty()) continue;
+
+        float vmin = p.first().y();
+        float vmax = vmin;
+        for (const QPointF &pt: p) { vmin = std::min(vmin, float(pt.y())); vmax = std::max(vmax, float(pt.y())); }
+        ranges.insert(key, QVariantList{vmin, vmax});
+    }
+
+    updateMinMax(ranges);
+
+    return ranges;
+}
+
+/* ************************************************************************** */
+
+/*!
+ * \brief Daily min/mean/max of a data key (and min/max of a second one), for the last maxDays days.
+ * \return false if there is no data for that key.
+ *
+ * There is one entry per (local) day, days without data included.
+ */
+bool DeviceSensor::updateChartData_minmax(const QString &key, const QString &key2, int maxDays)
+{
+    //qDebug() << "DeviceSensor::updateChartData_minmax()" << getAddress() << getName() << key << key2 << maxDays;
+    if (maxDays <= 0) return false;
+
+    const QDate today = QDate::currentDate();
+    const QDateTime from(today.addDays(-(maxDays - 1)), QTime(0, 0));
+
+    QHash <QDate, ChartSlot> days;
+    QHash <QDate, ChartSlot> days2;
+
+    if (m_dbInternal || m_dbExternal)
+    {
+        QStringList keys = {key};
+        if (!key2.isEmpty()) keys << key2;
+
+        const QList<ChartRow> rows = readChartRows(getAddress(), keys, from.toSecsSinceEpoch(), getChartResolution(), true);
+        for (const ChartRow &r: rows)
+        {
+            const QDate day = QDateTime::fromSecsSinceEpoch(r.slotStart).date();
+            if (r.dataKey == key) days[day].merge(r.slot);
+            else days2[day].merge(r.slot);
         }
     }
 
-    return false;
+    // and the slots being filled
+    for (const QString &k: {key, key2})
+    {
+        const auto open = m_chartSlots.constFind(k);
+        if (k.isEmpty() || open == m_chartSlots.constEnd()) continue;
+        if (k == key) days[today].merge(open->slot);
+        else days2[today].merge(open->slot);
+    }
+
+    const QList <QObject *> previous = m_chartData_minmax;
+    m_chartData_minmax.clear();
+
+    for (int i = maxDays - 1; i >= 0; i--)
+    {
+        const QDate date = today.addDays(-i);
+        const QDateTime datetime(date, QTime(12, 0));
+
+        const ChartSlot d = days.value(date);
+        const ChartSlot d2 = days2.value(date);
+        m_chartData_minmax.push_back(new ChartDataMinMax(datetime,
+                                                         d.count ? d.min : -99, d.count ? d.mean() : -99, d.count ? d.max : -99,
+                                                         d2.count ? d2.min : -99, d2.count ? d2.max : -99, this));
+    }
+
+    Q_EMIT chartDataMinMaxUpdated();
+
+    // the chart may still be using the previous entries
+    for (auto d: previous) d->deleteLater();
+
+    return !days.isEmpty();
 }
+
+/* ************************************************************************** */
+
+/* ************************************************************************** */
 
 bool DeviceSensor::isDataFresh_rt() const
 {
@@ -1129,16 +1450,6 @@ bool DeviceSensor::needsUpdateRt() const
 bool DeviceSensor::needsUpdateDb() const
 {
     return !isDataFresh_db();
-}
-
-bool DeviceSensor::needsUpdateDb_mini() const
-{
-    int minInterval = 60;
-    if (isPlantSensor()) minInterval = 60;
-    else if (isThermometer()) minInterval = 20;
-    else if (isEnvironmentalSensor()) minInterval = 20;
-
-    return (getLastUpdateDbInt() < 0 || getLastUpdateDbInt() > minInterval);
 }
 
 /* ************************************************************************** */

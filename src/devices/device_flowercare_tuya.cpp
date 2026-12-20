@@ -197,12 +197,9 @@ void DeviceFlowerCare_tuya::parseAdvertisementData(const uint16_t adv_mode,
             m_temperature = temp;
             m_luminosityLux = lumi;
 
-            if (needsUpdateDb_mini())
-            {
-                addDatabaseRecord(m_lastUpdate.toSecsSinceEpoch(),
-                                  moist, fert, -99.f, -99.f,
-                                  temp, -99.f, lumi);
-            }
+            addDatabaseRecord(m_lastUpdate.toSecsSinceEpoch(),
+                              moist, fert, -99.f, -99.f,
+                              temp, -99.f, lumi);
 
             refreshDataFinished(true);
 /*

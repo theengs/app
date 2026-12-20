@@ -49,7 +49,7 @@ Loader {
         // 2: wide mode (wide view)
         property int uiMode: (singleColumn || (isTablet && screenOrientation === Qt.PortraitOrientation)) ? 1 : 2
 
-        property alias thermoChart: graphLoader.item
+        property alias thermoChart: thermoChart
 
         property string cccc: headerUnicolor ? Theme.colorHeaderContent : "white"
 
@@ -63,7 +63,6 @@ Loader {
             function onStatusUpdated() { updateHeader() }
             function onDataUpdated() {
                 updateData()
-                updateGraph()
             }
             function onRefreshUpdated() {
                 updateData()
@@ -83,8 +82,9 @@ Loader {
                 updateData()
                 updateStatusText()
             }
-            function onGraphThermometerChanged() {
-                loadGraph()
+            function onGraphModesChanged() {
+                // daily min/max needs more than a day
+                if (settingsManager.graphModes["thermometer"] === "minmax" && thermoChart.days < 7) thermoChart.currentInterval = thermoChart.intervals.length - 2
             }
         }
 
@@ -128,11 +128,6 @@ Loader {
             sensorTemp.visible = false
             sensorHygro.visible = false
             heatIndex.visible = false
-
-            // force graph reload
-            graphLoader.source = ""
-            graphLoader.opacity = 0
-            noDataIndicator.visible = false
 
             loadGraph()
             updateHeader()
@@ -211,29 +206,26 @@ Loader {
         }
 
         function loadGraph() {
-            var reload = !(settingsManager.graphThermometer === "lines" && graphLoader.source === "charts/ChartPlantDataAio.qml") ||
-                         !(settingsManager.graphThermometer === "minmax" && graphLoader.source === "charts/ChartThermometerMinMax.qml")
+            var intervals = [
+                { txt: qsTr("day"), days: 1 },
+                { txt: qsTr("week"), days: 7 },
+                { txt: qsTr("month"), days: 30 },
+            ]
+            if (currentDevice.hasRealtime) intervals.unshift({ txt: qsTr("realtime"), rt: 60 })
 
-            if (reload) {
-                graphLoader.source = ""
-                graphLoader.opacity = 0
+            var series = [ { key: "temperature", color: Theme.colorGreen, temperature: true, decimals: 1 } ]
+            if (currentDevice.hasHumiditySensor) {
+                series.push({ key: "humidity", color: Theme.colorBlue, unit: "%", decimals: 0, bounds: [0, 100], axis: "right" })
             }
 
-            if (graphLoader.status !== Loader.Ready) {
-                if (settingsManager.graphThermometer === "lines") {
-                    graphLoader.source = "charts/ChartPlantDataAio.qml"
-                } else {
-                    graphLoader.source = "charts/ChartThermometerMinMax.qml"
-                }
-            }
-
-            if (graphLoader.status === Loader.Ready) {
-                thermoChart.loadGraph()
-                thermoChart.updateGraph()
-            }
+            thermoChart.intervals = intervals
+            thermoChart.series = series
+            thermoChart.minmaxKey2 = currentDevice.hasHumiditySensor ? "humidity" : ""
+            thermoChart.currentInterval = intervals.length - 2 // week
+            thermoChart.load()
         }
         function updateGraph() {
-            if (graphLoader.status === Loader.Ready) thermoChart.updateGraph()
+            thermoChart.update()
         }
 
         ////////
@@ -252,11 +244,10 @@ Loader {
         }
 
         function isHistoryMode() {
-            if (graphLoader.status === Loader.Ready) return thermoChart.isIndicator()
-            return false
+            return thermoChart.isIndicator()
         }
         function resetHistoryMode() {
-            if (graphLoader.status === Loader.Ready) thermoChart.resetIndicator()
+            thermoChart.resetIndicator()
         }
 
         ////////////////////////////////////////////////////////////////////////
@@ -494,36 +485,25 @@ Loader {
                     anchors.right: parent.right
                 }
 
-                ItemNoData {
-                    id: noDataIndicator
-                    visible: (currentDevice.countDataNamed("temperature", 14) <= 1)
-                }
-
-                Loader {
-                    id: graphLoader
+                ChartIntervalSelector {
+                    id: intervalSelector
                     anchors.top: bannersync.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.bottom: samplingCaption.top
-
-                    active: deviceThermometer.visible
-                    asynchronous: true
-                    onLoaded: {
-                        thermoChart.loadGraph()
-                        thermoChart.updateGraph()
-
-                        graphLoader.opacity = 1
-                        noDataIndicator.visible = (currentDevice.countDataNamed("temperature", thermoChart.daysVisible) < 1)
-                    }
+                    chart: thermoChart
                 }
 
-                ItemSamplingCaption {
-                    id: samplingCaption
+                DeviceChart {
+                    id: thermoChart
+                    anchors.top: intervalSelector.bottom
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    intervalMin: settingsManager.updateIntervalThermo
+
+                    graphFamily: "thermometer"
+                    minmaxKey: "temperature"
                 }
+
             }
         }
 

@@ -8,6 +8,18 @@
 
 /* ************************************************************************** */
 
+// Device family of a device screen, for the graph mode setting ("" if the screen has no graph)
+function getGraphFamily(appState, device) {
+    if (appState === "DeviceThermometer") return "thermometer"
+    if (appState === "DeviceBatteryMonitor") return "batterymonitor"
+    if (appState === "DeviceScale") return "scale"
+    if (appState === "DevicePlantSensor") return "plantsensor"
+    if (appState === "DeviceProbe" && device && !device.hasProbesTPMS) return "probe"
+    return ""
+}
+
+/* ************************************************************************** */
+
 function isDeviceSupported(deviceName) {
     if (deviceName === "Flower care" || deviceName === "Flower power" ||
         deviceName === "Flower mate" || deviceName === "TY" ||

@@ -13,7 +13,7 @@ Item {
     property int uiMode: (singleColumn || (isTablet && screenOrientation === Qt.PortraitOrientation)) ? 1 : (isPhone ? 3 : 2)
 
     property var dataIndicators: indicatorsLoader.item
-    property var dataChart: chartAioLoader.item
+    property alias dataChart: plantChart
 
     ////////////////////////////////////////////////////////////////////////////
 
@@ -21,9 +21,6 @@ Item {
         if (typeof currentDevice === "undefined" || !currentDevice) return
         if (!currentDevice.isPlantSensor) return
         //console.log("DevicePlantSensorData // loadData() >> " + currentDevice)
-
-        chartAioLoader.opacity = 0
-        chartAioLoader.source = "" // force graph reload
 
         loadIndicators()
         loadGraph()
@@ -33,12 +30,31 @@ Item {
     }
 
     function loadGraph() {
-        if (chartAioLoader.status !== Loader.Ready) {
-            chartAioLoader.source = "charts/ChartPlantDataAio.qml"
-        } else {
-            dataChart.loadGraph()
-            dataChart.updateGraph()
-        }
+        var intervals = [
+            { txt: qsTr("day"), days: 1 },
+            { txt: qsTr("week"), days: 7 },
+            { txt: qsTr("month"), days: 30 },
+        ]
+        if (currentDevice.hasRealtime) intervals.unshift({ txt: qsTr("realtime"), rt: 60 })
+
+        // not planted? no soil data
+        var series = []
+        if (currentDevice.hasSoilMoistureSensor && currentDevice.hasDataNamed("moisture"))
+            series.push({ key: "moisture", name: qsTr("Moisture"), color: Theme.colorBlue, unit: "%", decimals: 0, bounds: [0, 100], axis: "right" })
+        if (currentDevice.hasSoilConductivitySensor && currentDevice.hasDataNamed("conductivity"))
+            series.push({ key: "conductivity", name: qsTr("Fertility"), color: Theme.colorRed, unit: " µS/cm", decimals: 0, bounds: [0, 999999], axis: "right" })
+        if (currentDevice.hasTemperatureSensor)
+            series.push({ key: "temperature", color: Theme.colorGreen, temperature: true, decimals: 1 })
+        if (currentDevice.hasHumiditySensor && currentDevice.hasDataNamed("humidity"))
+            series.push({ key: "humidity", name: qsTr("Humidity"), color: Theme.colorBlue, unit: "%", decimals: 0, bounds: [0, 100], axis: "right" })
+        if (currentDevice.hasLuminositySensor)
+            series.push({ key: "illuminance", name: qsTr("Luminosity"), color: Theme.colorYellow, unit: " lux", decimals: 0, bounds: [0, 999999], axis: "right" })
+
+        plantChart.intervals = intervals
+        plantChart.series = series
+        plantChart.minmaxKey = currentDevice.hasSoilMoistureSensor ? "moisture" : "temperature"
+        plantChart.currentInterval = intervals.length - 2 // week
+        plantChart.load()
     }
 
     function loadIndicators() {
@@ -112,7 +128,7 @@ Item {
     }
 
     function updateGraph() {
-        if (chartAioLoader.status === Loader.Ready) dataChart.updateGraph()
+        plantChart.update()
     }
 
     function backAction() {
@@ -133,11 +149,10 @@ Item {
     }
 
     function isHistoryMode() {
-        if (chartAioLoader.status === Loader.Ready) return dataChart.isIndicator()
-        return false
+        return plantChart.isIndicator()
     }
     function resetHistoryMode() {
-        if (chartAioLoader.status === Loader.Ready) dataChart.resetIndicator()
+        plantChart.resetIndicator()
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -426,41 +441,36 @@ Item {
             height: (contentGrid_lvl1.columns === 1) ? (contentGrid_lvl1.height - contentGrid_lvl1.spacing - contentGrid_lvl2.height) : contentGrid_lvl1.height
             clip: true
 
-            ItemNoData {
-                id: noDataIndicator
-                visible: (currentDevice.countDataNamed("temperature", 14) <= 1)
-            }
-            ItemLoadData {
-                id: loadingIndicator
-                visible: !isDesktop && !noDataIndicator.visible
-            }
-
-            Loader {
-                id: chartAioLoader
+            ChartIntervalSelector {
+                id: intervalSelector
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.bottom: samplingCaption.top
-
-                opacity: 0
-                Behavior on opacity { OpacityAnimator { duration: 133 } }
-                //visible: (chartAioLoader.status === Loader.Ready)
-
-                asynchronous: true
-                onLoaded: {
-                    dataChart.loadGraph()
-                    dataChart.updateGraph()
-                    chartAioLoader.opacity = 1
-                }
+                chart: plantChart
             }
 
-            ItemSamplingCaption {
-                id: samplingCaption
+            DeviceChart {
+                id: plantChart
+                anchors.top: intervalSelector.bottom
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                intervalMin: settingsManager.updateIntervalPlant
+
+                graphFamily: "plantsensor"
+
+                // the values under the indicator are shown by the data bars
+                indicatorText: false
+                onIndicatorMoved: (values) => {
+                    if (indicatorsLoader.status !== Loader.Ready) return
+                    dataIndicators.updateDataBars(values["moisture"] ?? -99, values["conductivity"] ?? -99, -99,
+                                                  values["temperature"] ?? -99, values["humidity"] ?? -99,
+                                                  values["illuminance"] ?? -99)
+                }
+                onIndicatorCleared: {
+                    if (indicatorsLoader.status === Loader.Ready) dataIndicators.resetDataBars()
+                }
             }
+
         }
     }
 }

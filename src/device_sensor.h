@@ -22,10 +22,14 @@
 
 #include "device.h"
 #include "device_infos.h"
+#include "ChartData.h"
 
 #include <QObject>
 #include <QString>
 #include <QByteArray>
+#include <QHash>
+#include <QDateTime>
+#include <QVariantMap>
 #include <QtCharts/QLineSeries>
 #include <QtCharts/QDateTimeAxis>
 
@@ -160,6 +164,11 @@ class DeviceSensor: public Device
     Q_PROPERTY(QVariant aioMinMaxData READ getChartData_minmax NOTIFY chartDataMinMaxUpdated)
     Q_PROPERTY(QVariant aioEnvData READ getChartData_env NOTIFY chartDataEnvUpdated)
 
+    // live samples, for the realtime graphs
+    Q_PROPERTY(bool hasRealtime READ hasRealtime CONSTANT)
+    Q_PROPERTY(int chartResolution READ getChartResolution CONSTANT) // length of the short term chart slots (s)
+    Q_PROPERTY(int realtimeWindow READ getRtWindow WRITE setRtWindow NOTIFY rtWindowUpdated)
+
 Q_SIGNALS:
     void biasUpdated();
     void limitsUpdated();
@@ -171,6 +180,9 @@ Q_SIGNALS:
     void chartDataHistoryDaysUpdated();
     void chartDataMinMaxUpdated();
     void chartDataEnvUpdated();
+    void rtGraphUpdated();
+    void rtGraphCleaned();
+    void rtWindowUpdated();
 
 protected:
     bool m_hasDataFresh = false;
@@ -284,6 +296,32 @@ protected:
     QVariant getChartData_env() const { return QVariant::fromValue(m_chartData_env); }
     QVariant getChartData_minmax() const { return QVariant::fromValue(m_chartData_minmax); }
 
+    // live samples of each data key, they cover the longest realtime window
+    QHash <QString, QList <std::pair<QDateTime, float>>> m_rt;
+    int m_realtime_window = 60; // minutes
+
+    void addRealtimeValue(const QString &key, const QDateTime &timestamp, const float value); // then emit rtGraphUpdated()
+    void clearRealtimeValues();
+    void updateMinMax(const QVariantMap &ranges);
+
+    // chart data: the slot being filled for each data key, written to the database when it ends
+    struct OpenSlot { qint64 start = 0; ChartSlot slot; };
+    QHash <QString, OpenSlot> m_chartSlots;
+    QHash <QString, std::pair<qint64, float>> m_chartLastEvents; // time and value of the last event of each key
+    QTimer m_chartFlushTimer;
+    void initChartData();
+    void writeChartSlot(const QString &key, const int resolution, const qint64 start, const ChartSlot &slot, const bool merge);
+
+    //! Length of the chart data slots (seconds): 1 minute for probes (a cook can last 10 minutes), 5 minutes otherwise
+    int getChartResolution() const { return isProbe() ? 60 : 300; }
+    //! A reading, at any time (history sync included)
+    void addChartValue(const QString &key, const QDateTime &timestamp, const float value);
+    //! A one-off reading, like a weigh-in, saved on its own
+    void addChartEvent(const QString &key, const QDateTime &timestamp, const float value);
+    //! Write the slots that ended, or all of them (the app may be stopped)
+    void flushChartSlots(const bool all = false);
+
+
     // device infos
     DeviceInfos *m_deviceInfos = nullptr;
     DeviceInfos *getDeviceInfos() { return m_deviceInfos; }
@@ -295,15 +333,17 @@ protected:
 
     virtual bool getSqlDeviceInfos();
 
-    virtual bool getSqlPlantData(int minutes);
     virtual bool getSqlPlantBias();
     virtual bool getSqlPlantLimits();
 
     virtual bool getSqlThermoLimits();
     virtual bool getSqlThermoBias();
-    virtual bool getSqlThermoData(int minutes);
 
-    virtual bool getSqlSensorData(int minutes);
+    //! Load the last saved value of each data key (if not older than 'minutes')
+    bool getSqlLastValues(int minutes);
+    //! Set the member holding the current value of a data key
+    virtual void setLastValue(const QString &key, const float value);
+    int countChartData(const QString &key, int days) const;
     virtual bool getSqlSensorBias();
     virtual bool getSqlSensorLimits();
 
@@ -316,6 +356,18 @@ public:
 
     Q_INVOKABLE bool hasDataNamed(const QString &dataName, int days = 31) const;
     Q_INVOKABLE int countDataNamed(const QString &dataName, int days = 31) const;
+
+    // Charts, the series are QLineSeries named after the data key they show
+    virtual bool hasRealtime() const { return false; }
+    int getRtWindow() const { return m_realtime_window; }
+    void setRtWindow(const int w);
+
+    Q_INVOKABLE QVariantMap getChartData_history(QDateTimeAxis *axis, const QVariantList &series, int maxDays);
+    Q_INVOKABLE void updateChartData_history_day();
+    Q_INVOKABLE void updateChartData_history_month(int maxDays);
+    Q_INVOKABLE void updateChartData_environmentalVoc(int maxDays);
+    Q_INVOKABLE QVariantMap getChartData_realtime(QDateTimeAxis *axis, const QVariantList &series);
+    Q_INVOKABLE bool updateChartData_minmax(const QString &key, const QString &key2, int maxDays);
 
     bool hasSoilMoistureSensor() const { return (m_deviceSensors & DeviceUtils::SENSOR_SOIL_MOISTURE); }
     bool hasSoilConductivitySensor() const { return (m_deviceSensors & DeviceUtils::SENSOR_SOIL_CONDUCTIVITY); }
@@ -354,7 +406,6 @@ public:
     virtual void checkDataAvailability();
     virtual bool needsUpdateRt() const;             //!< Does this sensor has 'immediate' (but possibly incomplete) record
     virtual bool needsUpdateDb() const;             //!< Does this sensor has a recent record in the database
-    virtual bool needsUpdateDb_mini() const;        //!< Does this sensor can save a new record in the database (instead of overwriting the current one)
 
     bool setSqlPlantBias();
     bool setSqlPlantLimits();

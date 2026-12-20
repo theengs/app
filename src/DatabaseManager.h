@@ -22,6 +22,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QTimer>
 
 /* ************************************************************************** */
 
@@ -32,7 +33,7 @@ class DatabaseManager: public QObject
 {
     Q_OBJECT
 
-    const static int s_dbCurrentVersion = 3;
+    const static int s_dbCurrentVersion = 5;
 
     bool m_dbInternalAvailable = false;
     bool m_dbInternalOpen = false;
@@ -51,6 +52,16 @@ class DatabaseManager: public QObject
     void migrateDatabase();
     bool migrate_v1v2();
     bool migrate_v2v3();
+    bool migrate_v3v4();
+    bool migrate_v4v5();
+
+    // chart data (see createChartTable())
+    QTimer m_chartMaintenanceTimer;
+    bool m_chartBackfilled = false; //!< history was just copied from the previous tables
+    bool createChartTable();
+    void maintainChartData(qint64 rollupSince = -1);
+    bool rollupChartData(qint64 since);
+    void purgeChartData();
 
     // Singleton
     static DatabaseManager *instance;
@@ -62,6 +73,10 @@ public:
 
     Q_INVOKABLE bool hasDatabaseInternal() const { return m_dbInternalOpen; }
     Q_INVOKABLE bool hasDatabaseExternal() const { return m_dbExternalOpen; }
+
+    // chart data retention
+    static const int s_chartShortTermDays = 30;     //!< 1 and 5 minute slots
+    static const int s_chartLongTermDays = 2 * 365; //!< hourly slots and events
 };
 
 /* ************************************************************************** */

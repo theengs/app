@@ -67,11 +67,9 @@ class DeviceTheengsBM26: public DeviceTheengsBatteryMonitors
 
     // Last voltage + percent record saved. Not shared with m_lastUpdateDatabase, which the
     // iBeacon handler (battery percent only) also updates
-    QDateTime m_voltDb_lastUpdate;
-    static const int s_voltDb_interval_s = 20*60; // one database record every 20 minutes
 
     static void decryptBlock(const uint8_t *key, const uint8_t *input, uint8_t *output);
-    void handleVoltagePercent(const float volt, const int batt, const bool fromAdvert);
+    void handleVoltagePercent(const float volt, const int batt);
 
     void serviceScanDone();
     void addLowEnergyService(const QBluetoothUuid &uuid);

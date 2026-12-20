@@ -25,6 +25,7 @@
 #include "SettingsManager.h"
 #include "MqttManager.h"
 
+#include <cmath>
 #include <algorithm>
 #include <cstring>
 #include <random>
@@ -316,7 +317,7 @@ void DeviceTheengsBM26::bleReadNotify(const QLowEnergyCharacteristic &c, const Q
 
         if (areValuesValid_voltagepercent(volt, batt))
         {
-            handleVoltagePercent(volt, batt, false);
+            handleVoltagePercent(volt, batt);
 
             // We only connect to read the data, so don't stay connected once we have it
             deviceDisconnect();
@@ -354,7 +355,7 @@ void DeviceTheengsBM26::decryptBlock(const uint8_t *key, const uint8_t *input, u
 #endif
 }
 
-void DeviceTheengsBM26::handleVoltagePercent(const float volt, const int batt, const bool fromAdvert)
+void DeviceTheengsBM26::handleVoltagePercent(const float volt, const int batt)
 {
     QDateTime cdt = QDateTime::currentDateTime();
 
@@ -374,17 +375,8 @@ void DeviceTheengsBM26::handleVoltagePercent(const float volt, const int batt, c
         Q_EMIT dataUpdated();
     }
 
+    // realtime graph and chart data
     addRealtimeRecord_voltagepercent(cdt, volt, batt);
-
-    // advertisements arrive every second or so, only save when needed
-    if (!fromAdvert || !m_voltDb_lastUpdate.isValid() ||
-        m_voltDb_lastUpdate.secsTo(cdt) >= s_voltDb_interval_s)
-    {
-        if (addDatabaseRecord_voltagepercent(cdt.toSecsSinceEpoch(), volt, batt))
-        {
-            m_voltDb_lastUpdate = cdt;
-        }
-    }
 
     refreshDataFinished(true);
 }
@@ -465,7 +457,7 @@ void DeviceTheengsBM26::parseAdvertisementData(const uint16_t adv_mode, const ui
     }
 
     float volt = centivolt / 100.f;
-    handleVoltagePercent(volt, batt, true);
+    handleVoltagePercent(volt, batt);
 
     // MQTT send, using the same fields as the Theengs Decoder output for the iBeacon
     SettingsManager *sm = SettingsManager::getInstance();
@@ -537,14 +529,8 @@ void DeviceTheengsBM26::actionFakeVoltage()
             Q_EMIT dataUpdated();
         }
 
-        // rt graph
+        // realtime graph and chart data
         addRealtimeRecord_voltage(QDateTime::currentDateTime(), m_batteryVoltage);
-
-        // database
-        //if (needsUpdateDb())
-        {
-            addDatabaseRecord_voltage(m_lastUpdate.toSecsSinceEpoch(), m_batteryVoltage);
-        }
 
         refreshDataFinished(true);
     }

@@ -146,10 +146,7 @@ void DeviceHygrotempCGD1::parseAdvertisementData(const uint16_t adv_mode,
         {
             m_lastUpdate = QDateTime::currentDateTime();
 
-            if (needsUpdateDb_mini())
-            {
-                addDatabaseRecord_hygrometer(m_lastUpdate.toSecsSinceEpoch(), m_temperature, m_humidity);
-            }
+            addDatabaseRecord_hygrometer(m_lastUpdate.toSecsSinceEpoch(), m_temperature, m_humidity);
 
             refreshDataFinished(true);
         }
